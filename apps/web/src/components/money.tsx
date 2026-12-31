@@ -233,7 +233,7 @@ export function ReportsPage() {
             {([['rep.received', m(d.receivedMinor)], ['rep.sales', m(d.salesMinor)], ['rep.commission', m(d.commissionMinor)], ['rep.customers', String(d.customers.total)]] as const).map(([k, v]) => <div key={k}><dt className="text-soft">{t(k)}</dt><dd className="text-3xl font-semibold tracking-tight">{v}</dd></div>)}
           </dl>
           <p className="-mt-5 text-soft">{t('rep.note')}</p>
-          {r.from !== r.to && <DayBars days={d.days} from={r.from} to={r.to} currency={d.currency} />}
+          {r.from !== r.to && d.days.some((x) => x.netMinor) && <DayBars days={d.days} from={r.from} to={r.to} currency={d.currency} />}
           <div className="grid gap-9 lg:grid-cols-2">
             <Ranked title={t('rep.byService')} rows={d.services.map((s) => ({ name: s.name, value: s.salesMinor, note: `× ${s.count}` }))} format={m} />
             <Ranked title={t('rep.byStaff')} rows={d.staff.map((s) => ({ name: s.name, value: s.salesMinor, note: `× ${s.count}` }))} format={m} />
