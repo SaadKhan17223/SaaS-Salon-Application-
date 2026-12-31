@@ -257,43 +257,43 @@ model ServiceCategory {
 }
 
 model Service {
-  id           String           @id @default(uuid()) @db.Uuid
-  businessId   String           @map("business_id") @db.Uuid
-  categoryId   String?          @map("category_id") @db.Uuid
+  id           String               @id @default(uuid()) @db.Uuid
+  businessId   String               @map("business_id") @db.Uuid
+  categoryId   String?              @map("category_id") @db.Uuid
   name         String
-  nameUr       String?          @map("name_ur")
+  nameUr       String?              @map("name_ur")
   description  String?
-  durationMin  Int              @map("duration_min")
-  bufferMin    Int              @default(0) @map("buffer_min")
-  priceMinor   Int              @map("price_minor")
+  durationMin  Int                  @map("duration_min")
+  bufferMin    Int                  @default(0) @map("buffer_min")
+  priceMinor   Int                  @map("price_minor")
   currency     String
-  visible      Boolean          @default(true)
-  active       Boolean          @default(true)
-  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  category     ServiceCategory? @relation(fields: [businessId, categoryId], references: [businessId, id], onDelete: Restrict)
+  visible      Boolean              @default(true)
+  active       Boolean              @default(true)
+  createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  category     ServiceCategory?     @relation(fields: [businessId, categoryId], references: [businessId, id], onDelete: Restrict)
   staff        StaffService[]
-  appointments Appointment[]
+  appointments AppointmentService[]
 
   @@unique([businessId, id])
   @@map("services")
 }
 
 model StaffProfile {
-  id           String         @id @default(uuid()) @db.Uuid
-  businessId   String         @map("business_id") @db.Uuid
-  branchId     String         @map("branch_id") @db.Uuid
-  membershipId String?        @map("membership_id") @db.Uuid
+  id           String               @id @default(uuid()) @db.Uuid
+  businessId   String               @map("business_id") @db.Uuid
+  branchId     String               @map("branch_id") @db.Uuid
+  membershipId String?              @map("membership_id") @db.Uuid
   name         String
   title        String?
-  active       Boolean        @default(true)
-  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  branch       Branch         @relation(fields: [businessId, branchId], references: [businessId, id])
-  membership   Membership?    @relation(fields: [businessId, membershipId], references: [businessId, id], onDelete: Restrict)
+  active       Boolean              @default(true)
+  createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  branch       Branch               @relation(fields: [businessId, branchId], references: [businessId, id])
+  membership   Membership?          @relation(fields: [businessId, membershipId], references: [businessId, id], onDelete: Restrict)
   services     StaffService[]
   shifts       StaffShift[]
   breaks       StaffBreak[]
   leaves       StaffLeave[]
-  appointments Appointment[]
+  appointments AppointmentService[]
   invitations  Invitation[]
 
   @@unique([businessId, id])
@@ -403,32 +403,26 @@ model CustomerConsent {
 // ---------- Appointments ----------
 
 model Appointment {
-  id              String             @id @default(uuid()) @db.Uuid
-  businessId      String             @map("business_id") @db.Uuid
-  branchId        String             @map("branch_id") @db.Uuid
-  customerId      String             @map("customer_id") @db.Uuid
-  staffId         String             @map("staff_id") @db.Uuid
-  serviceId       String             @map("service_id") @db.Uuid
+  id              String               @id @default(uuid()) @db.Uuid
+  businessId      String               @map("business_id") @db.Uuid
+  branchId        String               @map("branch_id") @db.Uuid
+  customerId      String               @map("customer_id") @db.Uuid
   reference       String
   source          AppointmentSource
   status          AppointmentStatus
-  startsAt        DateTime           @map("starts_at") @db.Timestamptz(3)
-  endsAt          DateTime           @map("ends_at") @db.Timestamptz(3)
-  /// endsAt plus the service buffer. The no-overlap constraint covers [startsAt, blockedUntil).
-  blockedUntil    DateTime           @map("blocked_until") @db.Timestamptz(3)
-  // Snapshots: later catalogue edits must not change history.
-  serviceName     String             @map("service_name")
-  priceMinor      Int                @map("price_minor")
+  startsAt        DateTime             @map("starts_at") @db.Timestamptz(3)
+  endsAt          DateTime             @map("ends_at") @db.Timestamptz(3)
+  /// Total of the services below, fixed when booked.
+  priceMinor      Int                  @map("price_minor")
   currency        String
   notes           String?
-  idempotencyKey  String?            @map("idempotency_key")
-  idempotencyHash String?            @map("idempotency_hash")
-  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
-  branch          Branch             @relation(fields: [businessId, branchId], references: [businessId, id])
-  customer        Customer           @relation(fields: [businessId, customerId], references: [businessId, id])
-  staff           StaffProfile       @relation(fields: [businessId, staffId], references: [businessId, id])
-  service         Service            @relation(fields: [businessId, serviceId], references: [businessId, id])
+  idempotencyKey  String?              @map("idempotency_key")
+  idempotencyHash String?              @map("idempotency_hash")
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  branch          Branch               @relation(fields: [businessId, branchId], references: [businessId, id])
+  customer        Customer             @relation(fields: [businessId, customerId], references: [businessId, id])
+  services        AppointmentService[]
   events          AppointmentEvent[]
 
   @@unique([businessId, id])
@@ -437,6 +431,35 @@ model Appointment {
   @@index([businessId, startsAt])
   @@index([businessId, customerId])
   @@map("appointments")
+}
+
+/// One service within an appointment, done back to back in position order.
+model AppointmentService {
+  id            String       @id @default(uuid()) @db.Uuid
+  businessId    String       @map("business_id") @db.Uuid
+  appointmentId String       @map("appointment_id") @db.Uuid
+  position      Int
+  serviceId     String       @map("service_id") @db.Uuid
+  staffId       String       @map("staff_id") @db.Uuid
+  startsAt      DateTime     @map("starts_at") @db.Timestamptz(3)
+  endsAt        DateTime     @map("ends_at") @db.Timestamptz(3)
+  /// endsAt plus clean-up time. The no-overlap constraint covers [startsAt, blockedUntil).
+  blockedUntil  DateTime     @map("blocked_until") @db.Timestamptz(3)
+  /// Clean-up minutes when booked, kept so a move does not depend on later catalogue edits.
+  bufferMin     Int          @map("buffer_min")
+  /// Holds the staff member's time. Kept in step with the appointment's status by a trigger.
+  active        Boolean      @default(true)
+  // Snapshots: later catalogue edits must not change history.
+  serviceName   String       @map("service_name")
+  priceMinor    Int          @map("price_minor")
+  appointment   Appointment  @relation(fields: [businessId, appointmentId], references: [businessId, id])
+  staff         StaffProfile @relation(fields: [businessId, staffId], references: [businessId, id])
+  service       Service      @relation(fields: [businessId, serviceId], references: [businessId, id])
+
+  @@unique([appointmentId, position])
+  @@unique([businessId, id])
+  @@index([businessId, staffId, startsAt])
+  @@map("appointment_services")
 }
 
 /// Append-only.

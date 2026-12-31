@@ -1,10 +1,11 @@
 import { randomInt } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { canReschedule, canTransition, type AppointmentStatus } from '@salon/contracts';
-import { Prisma, type ActorKind, type Appointment, type AppointmentSource, type Business } from '@salon/database';
+import { canReschedule, canTransition, type AppointmentStatus, type ChosenService } from '@salon/contracts';
+import { Prisma, type ActorKind, type Appointment, type AppointmentService, type AppointmentSource, type Business } from '@salon/database';
 import { Db, type Tx } from '../common/db';
 import { AppError, isOverlap, notFound } from '../common/errors';
 import { Clock, sha256 } from '../common/support';
+import type { Part, Placed } from '../scheduling/availability';
 import { Scheduler } from '../scheduling/scheduler';
 
 export interface Actor {
@@ -13,8 +14,7 @@ export interface Actor {
   name?: string;
 }
 export interface BookRequest {
-  serviceId: string;
-  staffId?: string | null;
+  services: ChosenService[];
   startsAt: Date;
   notes?: string | null;
   source: AppointmentSource;
@@ -24,6 +24,11 @@ export interface BookRequest {
   customer: (tx: Tx) => Promise<string>;
   idempotency?: { key: string; body: unknown };
 }
+
+export type Booked = Appointment & { services: AppointmentService[] };
+
+const WITH_SERVICES = { services: { orderBy: { position: 'asc' } } } as const;
+const span = (p: Placed) => ({ staffId: p.staffId, startsAt: new Date(p.start), endsAt: new Date(p.end), blockedUntil: new Date(p.blocked) });
 
 const ATTEMPTS = 4;
 const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -40,8 +45,8 @@ export class AppointmentsService {
 
   /**
    * Two layers stop double booking. The availability check gives a clear answer; the exclusion
-   * constraint settles races. Losing a race rolls back and retries, which picks another staff
-   * member when the customer accepted anyone, or reports the slot as taken.
+   * constraint settles races. Losing a race rolls back every service and retries, which
+   * picks other staff when the customer accepted anyone, or reports the slot as taken.
    */
   async book(business: Business, req: BookRequest): Promise<Appointment> {
     const hash = req.idempotency ? sha256(JSON.stringify(req.idempotency.body)) : null;
@@ -53,31 +58,38 @@ export class AppointmentsService {
             if (done && done.idempotencyHash !== hash) throw new AppError(409, 'IDEMPOTENCY_MISMATCH');
             if (done) return done;
           }
-          const service = await this.scheduler.service(tx, business.id, req.serviceId);
-          const [staffId] = await this.scheduler.candidates(tx, business.id, business.timezone, { ...service, ...req, serviceId: service.id });
-          if (!staffId) throw new AppError(409, 'SLOT_TAKEN');
-          const staff = await tx.staffProfile.findUniqueOrThrow({ where: { id: staffId } });
-          const endsAt = new Date(req.startsAt.getTime() + service.durationMin * 60_000);
+          const parts = await this.scheduler.parts(tx, business.id, req.services);
+          const placed = await this.scheduler.place(tx, business, parts, req.startsAt);
+          if (!placed) throw new AppError(409, 'SLOT_TAKEN');
+          const { branchId } = await tx.staffProfile.findUniqueOrThrow({ where: { id: placed[0]!.staffId } });
           const appt = await tx.appointment.create({
             data: {
               businessId: business.id,
-              branchId: staff.branchId,
+              branchId,
               customerId: await req.customer(tx),
-              staffId,
-              serviceId: service.id,
               reference: newReference(),
               source: req.source,
               status: req.status,
               startsAt: req.startsAt,
-              endsAt,
-              blockedUntil: new Date(endsAt.getTime() + service.bufferMin * 60_000),
-              serviceName: service.name,
-              priceMinor: service.priceMinor,
-              currency: service.currency,
+              endsAt: new Date(placed.at(-1)!.end),
+              priceMinor: parts.reduce((sum, p) => sum + p.service.priceMinor, 0),
+              currency: business.currency,
               notes: req.notes,
               idempotencyKey: req.idempotency?.key,
               idempotencyHash: hash,
             },
+          });
+          await tx.appointmentService.createMany({
+            data: parts.map(({ service }, position) => ({
+              businessId: business.id,
+              appointmentId: appt.id,
+              position,
+              serviceId: service.id,
+              serviceName: service.name,
+              priceMinor: service.priceMinor,
+              bufferMin: service.bufferMin,
+              ...span(placed[position]!),
+            })),
           });
           await this.event(tx, appt, 'created', req.actor, { to: appt.status });
           return appt;
@@ -88,8 +100,8 @@ export class AppointmentsService {
     }
   }
 
-  async find(tx: Tx, businessId: string, id: string): Promise<Appointment> {
-    const a = await tx.appointment.findFirst({ where: { id, businessId } });
+  async find(tx: Tx, businessId: string, id: string): Promise<Booked> {
+    const a = await tx.appointment.findFirst({ where: { id, businessId }, include: WITH_SERVICES });
     if (!a) throw notFound('appointment');
     return a;
   }
@@ -102,28 +114,36 @@ export class AppointmentsService {
     await this.event(tx, a, 'status', actor, { from: a.status, to, reason });
   }
 
-  async reschedule(tx: Tx, business: Business, a: Appointment, to: { startsAt: Date; staffId?: string | null }, actor: Actor, reason?: string | null): Promise<void> {
+  /** The booked services as they were sold, so catalogue edits do not change how long a move needs. */
+  movable(a: Booked, staff?: (string | null)[]): Part[] {
+    if (staff && staff.length !== a.services.length) throw new AppError(400, 'VALIDATION', { fields: [{ path: 'staff', rule: 'one_per_service' }] });
+    return a.services.map((s, i) => ({
+      serviceId: s.serviceId,
+      staffId: staff ? staff[i] : s.staffId,
+      durationMin: (s.endsAt.getTime() - s.startsAt.getTime()) / 60_000,
+      bufferMin: s.bufferMin,
+    }));
+  }
+
+  async reschedule(tx: Tx, business: Business, a: Booked, to: { startsAt: Date; staff?: (string | null)[] }, actor: Actor, reason?: string | null): Promise<void> {
     if (!canReschedule(a.status)) throw new AppError(409, 'STATUS_NOT_ALLOWED', { from: a.status });
-    const durationMin = (a.endsAt.getTime() - a.startsAt.getTime()) / 60_000;
-    const bufferMin = (a.blockedUntil.getTime() - a.endsAt.getTime()) / 60_000;
-    const [staffId] = await this.scheduler.candidates(tx, business.id, business.timezone, {
-      serviceId: a.serviceId,
-      staffId: to.staffId ?? a.staffId,
-      startsAt: to.startsAt,
-      durationMin,
-      bufferMin,
-      ignoreAppointmentId: a.id,
-    });
-    if (!staffId) throw new AppError(409, 'SLOT_TAKEN');
-    const endsAt = new Date(to.startsAt.getTime() + durationMin * 60_000);
+    const placed = await this.scheduler.place(tx, business, this.movable(a, to.staff), to.startsAt, a.id);
+    if (!placed) throw new AppError(409, 'SLOT_TAKEN');
     const r = await tx.appointment.updateMany({
       where: { id: a.id, businessId: a.businessId, status: a.status, startsAt: a.startsAt },
-      data: { staffId, startsAt: to.startsAt, endsAt, blockedUntil: new Date(endsAt.getTime() + bufferMin * 60_000) },
+      data: { startsAt: to.startsAt, endsAt: new Date(placed.at(-1)!.end) },
     });
     if (!r.count) throw new AppError(409, 'CHANGED_ELSEWHERE');
+    // Halfway through, this appointment's own services may overlap each other. Check once all have moved.
+    await tx.$executeRaw`SET CONSTRAINTS appointments_no_overlap DEFERRED`;
+    for (const [i, s] of a.services.entries()) await tx.appointmentService.update({ where: { id: s.id }, data: span(placed[i]!) });
+    await tx.$executeRaw`SET CONSTRAINTS appointments_no_overlap IMMEDIATE`;
     await this.event(tx, a, 'rescheduled', actor, {
       reason,
-      data: { from: { startsAt: a.startsAt, staffId: a.staffId }, to: { startsAt: to.startsAt, staffId } },
+      data: {
+        from: { startsAt: a.startsAt, staffIds: a.services.map((s) => s.staffId) },
+        to: { startsAt: to.startsAt, staffIds: placed.map((p) => p.staffId) },
+      },
     });
   }
 

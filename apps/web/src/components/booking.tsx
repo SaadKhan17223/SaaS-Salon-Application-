@@ -3,14 +3,14 @@ import { useQuery } from '@tanstack/react-query';
 import { DateTime } from 'luxon';
 import { useParams } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { AppointmentStatus } from '@salon/contracts';
+import { MAX_SERVICES, servicesParam, type AppointmentStatus } from '@salon/contracts';
 import type { Locale } from '@salon/i18n';
 import { api, ApiError } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import type { Slot } from '@/lib/types';
 import { useFragment } from './account';
 import { localDate, TimeGrid } from './appointments';
-import { Button, cx, Input, LanguageSwitch, LinkButton, Loading, Ltr, Notice, Problem, Status, str, useAction, values } from './ui';
+import { Button, cx, Input, LanguageSwitch, LinkButton, Loading, Ltr, Names, Notice, Problem, Status, str, useAction, values } from './ui';
 
 interface Salon {
   name: string; locale: Locale; timezone: string; phone: string; maxAdvanceDays: number; cancelWindowMin: number; autoConfirm: boolean;
@@ -54,7 +54,8 @@ export function BookingPage() {
   const { slug } = useParams<{ slug: string }>();
   const { t, locale, setLocale, money, duration, time, dateLong } = useI18n();
   const q = useQuery({ queryKey: ['salon', slug], queryFn: () => api<Salon>(`/public/salons/${slug}`) });
-  const [serviceId, setService] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [choosing, setChoosing] = useState(true);
   const [staffId, setStaff] = useState('');
   const [date, setDate] = useState('');
   const [startsAt, pick] = useState<string | null>(null);
@@ -62,20 +63,22 @@ export function BookingPage() {
   const key = useRef('');
   const salon = q.data;
   const day = date || (salon ? localDate(new Date(), salon.timezone) : '');
+  const chosen = picked.map((serviceId) => ({ serviceId, staffId: staffId || null }));
+  const param = servicesParam(chosen);
   const slots = useQuery({
-    queryKey: ['public-slots', slug, serviceId, staffId, day],
-    enabled: !!serviceId && !!day,
+    queryKey: ['public-slots', slug, param, day],
+    enabled: !choosing && !!day,
     staleTime: 0,
-    queryFn: () => api<Slot[]>(`/public/salons/${slug}/availability?${new URLSearchParams({ serviceId: serviceId!, date: day, ...(staffId && { staffId }) })}`),
+    queryFn: () => api<Slot[]>(`/public/salons/${slug}/availability?${new URLSearchParams({ services: param, date: day })}`),
   });
   // First visit with no saved choice: use the salon's language.
   useEffect(() => {
     if (salon && salon.locale !== locale && !document.cookie.includes('lang=')) setLocale(salon.locale, false);
   }, [salon, locale, setLocale]);
-  useEffect(() => { key.current = crypto.randomUUID(); }, [serviceId, staffId, startsAt]);
+  useEffect(() => { key.current = crypto.randomUUID(); }, [param, startsAt]);
   const lastBody = useRef('');
   const book = useAction(async (f: FormData) => {
-    const body = { serviceId, staffId: staffId || null, startsAt, name: str(f, 'name'), phone: str(f, 'phone'), email: str(f, 'email') || null, notes: str(f, 'notes') };
+    const body = { services: chosen, startsAt, name: str(f, 'name'), phone: str(f, 'phone'), email: str(f, 'email') || null, notes: str(f, 'notes') };
     const sent = JSON.stringify(body);
     if (lastBody.current && lastBody.current !== sent) key.current = crypto.randomUUID();
     lastBody.current = sent;
@@ -94,18 +97,22 @@ export function BookingPage() {
     return <Page title={t(code === 'BOOKING_CLOSED' ? 'book.closed' : 'book.salonMissing')}>{code !== 'BOOKING_CLOSED' && code !== 'NOT_FOUND' && <Problem error={q.error} retry={() => q.refetch()} />}</Page>;
   }
   const label = (x: { name: string; nameUr: string | null }) => (locale === 'ur' && x.nameUr) || x.name;
-  const service = salon.services.find((s) => s.id === serviceId);
-  const people = salon.staff.filter((s) => serviceId && s.serviceIds.includes(serviceId));
+  const services = picked.flatMap((id) => salon.services.filter((s) => s.id === id));
+  // One person can only be named when they do everything chosen.
+  const people = salon.staff.filter((p) => picked.every((id) => p.serviceIds.includes(id)));
+  const minutes = services.reduce((n, s) => n + s.durationMin, 0);
+  const price = money(services.reduce((n, s) => n + s.priceMinor, 0), services[0]?.currency ?? 'PKR');
+  const toggle = (id: string) => { setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]); setStaff(''); pick(null); };
   const sub = [salon.branch.address, salon.branch.city].filter(Boolean).join(', ');
   const zone = salon.timezone;
 
-  if (done && service && startsAt) {
+  if (done && startsAt) {
     return (
       <Page title={t('book.done')} sub={salon.name}>
         <div className="grid gap-6">
           {done.status === 'PENDING_CONFIRMATION' && <Notice tone="info">{t('book.pending')}</Notice>}
           <p className="text-2xl font-semibold">{dateLong(startsAt, zone)}, {time(startsAt, zone)}</p>
-          <p>{label(service)}, {money(service.priceMinor, service.currency)}<br />{t('appt.reference')}: <strong><Ltr>{done.reference}</Ltr></strong></p>
+          <p><Names list={services.map(label)} />, {price}<br />{t('appt.reference')}: <strong><Ltr>{done.reference}</Ltr></strong></p>
           <p className="text-soft">{t('book.manage')}</p>
           <LinkButton href={`/booking#${done.token}`} className="justify-self-start">{t('book.manageOpen')}</LinkButton>
         </div>
@@ -113,31 +120,42 @@ export function BookingPage() {
     );
   }
 
-  if (!service) {
+  if (choosing) {
     const groups = [...new Set(salon.services.map((s) => (s.category ? label(s.category) : '')))];
     return (
       <Page title={salon.name} sub={sub}>
         <h2 className="mb-4 text-xl">{t('book.choose')}</h2>
         {!salon.services.length && <Notice tone="info">{t('book.noServices')}</Notice>}
-        <div className="grid gap-7">
+        <div className="grid gap-7 pb-24">
           {groups.map((g) => (
             <section key={g}>
               {g && <h3 className="mb-1 font-semibold text-soft">{g}</h3>}
               <ul className="divide-y divide-rule border-y border-rule">
                 {salon.services.filter((s) => (s.category ? label(s.category) : '') === g).map((s) => (
-                  <li key={s.id}><button type="button" onClick={() => { setService(s.id); setStaff(''); pick(null); window.scrollTo(0, 0); }} className="flex w-full items-center justify-between gap-4 py-4 text-start hover:bg-lilac/50"><span className="min-w-0"><bdi className="block text-lg font-medium">{label(s)}</bdi>{s.description && <span className="block text-soft" dir="auto">{s.description}</span>}<span className="text-soft">{duration(s.durationMin)}</span></span><span className="shrink-0 font-semibold">{money(s.priceMinor, s.currency)}</span></button></li>
+                  <li key={s.id}>
+                    <label className="flex w-full cursor-pointer items-center gap-4 py-4 hover:bg-lilac/50">
+                      <input type="checkbox" className="size-6 shrink-0 accent-indigo" checked={picked.includes(s.id)} disabled={!picked.includes(s.id) && picked.length >= MAX_SERVICES} onChange={() => toggle(s.id)} />
+                      <span className="min-w-0 flex-1"><bdi className="block text-lg font-medium">{label(s)}</bdi>{s.description && <span className="block text-soft" dir="auto">{s.description}</span>}<span className="text-soft">{duration(s.durationMin)}</span></span>
+                      <span className="shrink-0 font-semibold">{money(s.priceMinor, s.currency)}</span>
+                    </label>
+                  </li>
                 ))}
               </ul>
             </section>
           ))}
         </div>
+        {picked.length > 0 && (
+          <div className="fixed inset-x-0 bottom-0 z-10 border-t border-rule bg-sheet">
+            <div className="mx-auto flex max-w-2xl items-center justify-between gap-4 px-5 py-3"><p role="status"><strong>{price}</strong><span className="block text-soft">{duration(minutes)}</span></p><Button onClick={() => { setChoosing(false); window.scrollTo(0, 0); }}>{t('book.continue')}</Button></div>
+          </div>
+        )}
       </Page>
     );
   }
 
   return (
     <Page title={salon.name} sub={sub}>
-      <Picked onChange={() => { setService(null); pick(null); }}><bdi className="font-semibold">{label(service)}</bdi><span className="block text-soft">{duration(service.durationMin)}, {money(service.priceMinor, service.currency)}</span></Picked>
+      <Picked onChange={() => { setChoosing(true); pick(null); }}><span className="font-semibold"><Names list={services.map(label)} /></span><span className="block text-soft">{duration(minutes)}, {price}</span></Picked>
       {startsAt ? (
         <>
           <Picked onChange={() => pick(null)}><span className="font-semibold">{dateLong(startsAt, zone)}, {time(startsAt, zone)}</span><span className="block text-soft"><bdi>{people.find((p) => p.id === staffId)?.name ?? t('book.anyone')}</bdi></span></Picked>
@@ -154,12 +172,14 @@ export function BookingPage() {
         </>
       ) : (
         <div className="mt-7 grid gap-7">
+          {people.length ? (
           <fieldset>
             <legend className="mb-3 text-xl font-semibold">{t('book.with')}</legend>
             <div className="flex flex-wrap gap-2">
               {[{ id: '', name: t('book.anyone') }, ...people].map((p) => <label key={p.id} className={cx('flex min-h-11 cursor-pointer items-center rounded-lg border px-4 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-indigo', staffId === p.id ? 'border-indigo bg-lilac font-semibold text-indigo-deep' : 'border-rule-strong bg-sheet')}><input type="radio" name="staff" className="sr-only" checked={staffId === p.id} onChange={() => setStaff(p.id)} /><bdi>{p.name}</bdi></label>)}
             </div>
           </fieldset>
+          ) : <Notice tone="info">{t('book.split')}</Notice>}
           <section className="grid gap-4"><h2 className="text-xl">{t('book.when')}</h2><DayPicker value={day} onChange={setDate} timezone={zone} maxDays={salon.maxAdvanceDays} /><Problem error={slots.error} retry={() => slots.refetch()} />{!slots.error && <TimeGrid slots={slots.data} value={startsAt} onPick={pick} timezone={zone} empty={t('book.noTimes')} />}</section>
         </div>
       )}
@@ -168,7 +188,7 @@ export function BookingPage() {
 }
 
 interface Booking {
-  reference: string; status: AppointmentStatus; serviceId: string; serviceName: string; staffId: string; staffName: string; startsAt: string; endsAt: string; priceMinor: number; currency: string; canChange: boolean;
+  reference: string; status: AppointmentStatus; services: { name: string; startsAt: string; staffName: string }[]; startsAt: string; endsAt: string; priceMinor: number; currency: string; canChange: boolean;
   salon: { name: string; slug: string; phone: string; timezone: string; maxAdvanceDays: number };
 }
 
@@ -182,7 +202,7 @@ export function ManageBookingPage() {
   const [startsAt, pick] = useState<string | null>(null);
   const b = q.data;
   const day = date || (b ? localDate(b.startsAt, b.salon.timezone) : '');
-  const slots = useQuery({ queryKey: ['public-slots', b?.salon.slug, b?.serviceId, b?.staffId, day], enabled: mode === 'move' && !!b, queryFn: () => api<Slot[]>(`/public/salons/${b!.salon.slug}/availability?${new URLSearchParams({ serviceId: b!.serviceId, staffId: b!.staffId, date: day })}`) });
+  const slots = useQuery({ queryKey: ['public-slots', 'move', token, b?.startsAt, day], enabled: mode === 'move' && !!b, queryFn: () => api<Slot[]>(`/public/bookings/${token}/availability?date=${day}`) });
   const cancel = useAction(async () => { await api(`/public/bookings/${token}/cancel`, { body: {} }); await q.refetch(); setMode('view'); });
   const move = useAction(async () => { await api(`/public/bookings/${token}/reschedule`, { body: { startsAt } }); await q.refetch(); setMode('view'); setMoved(true); });
   if (token === '' || (q.error instanceof ApiError && q.error.status === 404)) return <Page title={t('book.notFound')}>{null}</Page>;
@@ -195,7 +215,8 @@ export function ManageBookingPage() {
         {moved && mode === 'view' && <Notice tone="ok">{t('book.moved')}</Notice>}
         <div className="justify-self-start"><Status value={b.status} /></div>
         <p className="text-2xl font-semibold">{dateLong(b.startsAt, zone)}, {time(b.startsAt, zone)}</p>
-        <p><bdi>{b.serviceName}</bdi>, <bdi>{b.staffName}</bdi>, {money(b.priceMinor, b.currency)}<br />{t('appt.reference')}: <strong><Ltr>{b.reference}</Ltr></strong></p>
+        <ul className="border-y border-rule">{b.services.map((x) => <li key={x.name + x.startsAt} className="flex justify-between gap-4 border-b border-rule py-2.5 last:border-b-0"><span><bdi className="font-medium">{x.name}</bdi><span className="block text-soft"><bdi>{x.staffName}</bdi></span></span><span>{time(x.startsAt, zone)}</span></li>)}</ul>
+        <p>{t('appt.total')}: <strong>{money(b.priceMinor, b.currency)}</strong><br />{t('appt.reference')}: <strong><Ltr>{b.reference}</Ltr></strong></p>
         <Problem error={cancel.error ?? move.error} />
         {live && !b.canChange && <Notice tone="info">{t('book.locked', { phone: `\u2066${b.salon.phone}\u2069` })}</Notice>}
         {live && b.canChange && mode === 'view' && <div className="flex flex-wrap gap-3"><Button onClick={() => { setMode('move'); setMoved(false); }}>{t('book.move')}</Button><Button look="danger" onClick={() => setMode('cancel')}>{t('book.cancel')}</Button></div>}

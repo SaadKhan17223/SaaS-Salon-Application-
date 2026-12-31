@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import type { Appointment, Customer } from '@/lib/types';
 import { AppointmentDialog, CustomerForm } from './appointments';
-import { Button, Check, Dialog, Loading, Ltr, Problem, Status, str, useAction, values } from './ui';
+import { Button, Check, Dialog, Loading, Ltr, Names, Problem, Status, str, useAction, values } from './ui';
 import { PageHead, useWorkspace } from './workspace';
 
 export function CustomersPage() {
@@ -77,7 +77,7 @@ export function CustomerPage() {
         <section>
           <h2 className="mb-3 text-xl">{t('cust.history')}</h2>
           {!q.data.appointments.length && <p className="text-soft">{t('cust.never')}</p>}
-          <ul className="grid gap-1">{q.data.appointments.map((a) => <li key={a.id}><button type="button" onClick={() => setOpen(a.id)} className="flex w-full items-center justify-between gap-3 border-b border-rule py-2.5 text-start hover:bg-lilac/50"><span><span className="block font-medium">{a.serviceName}</span><span className="text-soft">{dateTime(a.startsAt, zone)}, <bdi>{a.staff.name}</bdi></span></span><Status value={a.status} /></button></li>)}</ul>
+          <ul className="grid gap-1">{q.data.appointments.map((a) => <li key={a.id}><button type="button" onClick={() => setOpen(a.id)} className="flex w-full items-center justify-between gap-3 border-b border-rule py-2.5 text-start hover:bg-lilac/50"><span><span className="block font-medium"><Names list={a.services.map((s) => s.serviceName)} /></span><span className="text-soft">{dateTime(a.startsAt, zone)}, <Names list={a.services.map((s) => s.staff.name)} /></span></span><Status value={a.status} /></button></li>)}</ul>
         </section>
         <div className="grid content-start gap-10">
           <section>

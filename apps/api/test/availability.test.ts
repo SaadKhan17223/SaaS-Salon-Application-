@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { canTransition, formatMoney, normalizePhone, parseMoney, permissionsFor } from '@salon/contracts';
-import { fits, slots, workWindows, type DayInput } from '../src/scheduling/availability';
+import { fits, place, slots, workWindows, type DayInput, type Part, type Person } from '../src/scheduling/availability';
 
 const every = (startMin: number, endMin: number) => [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({ weekday, startMin, endMin }));
 const day = (o: Partial<DayInput> = {}): DayInput => ({
   date: '2027-01-11', timezone: 'Asia/Karachi', closed: false, hours: every(540, 1020), shifts: every(540, 1020), breaks: [], leaves: [], ...o,
 });
 const ms = (iso: string) => Date.parse(iso);
+const part = (serviceId: string, durationMin: number, bufferMin = 0, staffId?: string): Part => ({ serviceId, durationMin, bufferMin, staffId });
+const person = (staffId: string, offers: string, work: Person['work'], busy: Person['busy'] = []): Person => ({ staffId, offers: new Set(offers), work, busy });
 const starts = (d: DayInput, durationMin = 60, stepMin = 60) =>
-  slots(workWindows(d), [], { durationMin, bufferMin: 0, stepMin, notBefore: 0, notAfter: Infinity }).map((t) => new Date(t).toISOString().slice(11, 16));
+  slots([part('x', durationMin)], [person('a', 'x', workWindows(d))], { stepMin, notBefore: 0, notAfter: Infinity }).map((t) => new Date(t.start).toISOString().slice(11, 16));
 
 describe('availability', () => {
   it('converts salon wall-clock time to UTC', () => {
@@ -41,6 +43,45 @@ describe('availability', () => {
     expect(fits(0, 60, 10, work, busy)).toBe(true);
     expect(fits(0, 60, 15, work, busy)).toBe(false);
     expect(fits(60 * 60_000, 60, 30, work, [])).toBe(true);
+  });
+});
+
+describe('several services', () => {
+  const M = 60_000;
+  const all = [{ start: 0, end: 600 * M }];
+  const show = (r: ReturnType<typeof place>) => r?.map((p) => [p.staffId, p.start / M, p.end / M, p.blocked / M]) ?? null;
+
+  it('prefers one person for everything, even if someone else is first in line', () => {
+    const people = [person('a', 'x', all), person('b', 'xy', all)];
+    expect(show(place(0, [part('x', 30), part('y', 60)], people))).toEqual([['b', 0, 30, 30], ['b', 30, 90, 90]]);
+  });
+  it('hands over between people when nobody does it all', () => {
+    const people = [person('a', 'x', all), person('b', 'y', all)];
+    expect(show(place(0, [part('x', 30, 10), part('y', 60, 5)], people))).toEqual([['a', 0, 30, 40], ['b', 30, 90, 95]]);
+  });
+  it('cleans up once after consecutive services by one person', () => {
+    expect(show(place(0, [part('x', 30, 15), part('y', 30, 5)], [person('a', 'xy', all)]))).toEqual([['a', 0, 30, 30], ['a', 30, 60, 75]]);
+  });
+  it('uses each person only for their part, so a later booking does not block an early service', () => {
+    const people = [person('a', 'x', all, [{ start: 30 * M, end: 200 * M }]), person('b', 'xy', [{ start: 30 * M, end: 600 * M }])];
+    expect(show(place(0, [part('x', 30), part('y', 60)], people))).toEqual([['a', 0, 30, 30], ['b', 30, 90, 90]]);
+    expect(place(0, [part('x', 30, 5), part('y', 60)], people)).toBeNull();
+  });
+  it('honours a named person and refuses when they cannot', () => {
+    const people = [person('a', 'xy', all), person('b', 'y', all)];
+    expect(show(place(0, [part('x', 30), part('y', 30, 0, 'b')], people))?.map((r) => r[0])).toEqual(['a', 'b']);
+    expect(place(0, [part('x', 30, 0, 'b')], people)).toBeNull();
+  });
+  it('needs the whole visit to fit before closing', () => {
+    const people = [person('a', 'xy', [{ start: 0, end: 120 * M }])];
+    const o = { stepMin: 30, notBefore: 0, notAfter: Infinity };
+    expect(slots([part('x', 30), part('y', 60)], people, o).map((s) => s.start / M)).toEqual([0, 30]);
+  });
+  it('stays fast when buffers make every combination fail', () => {
+    const people = Array.from({ length: 30 }, (_, i) => person(`p${i}`, 'x', all, [{ start: 80 * M, end: 90 * M }]));
+    const began = performance.now();
+    expect(place(0, Array.from({ length: 8 }, () => part('x', 10, 5)), people)).toBeNull();
+    expect(performance.now() - began).toBeLessThan(200);
   });
 });
 

@@ -146,6 +146,9 @@ export const en = {
   'appt.findCustomer': 'Name or phone',
   'appt.newCustomer': 'New customer',
   'appt.service': 'Service',
+  'appt.services': 'Services',
+  'appt.addService': 'Add another service',
+  'appt.total': 'Total',
   'appt.staff': 'Staff',
   'appt.status': 'Status',
   'appt.date': 'Date',
@@ -279,7 +282,9 @@ export const en = {
   'perm.settings.write': 'Change salon settings',
 
   // Customer booking
-  'book.choose': 'Choose a service',
+  'book.choose': 'Choose one or more services',
+  'book.continue': 'Choose a time',
+  'book.split': 'Different people will do these services. The salon will assign them.',
   'book.with': 'With',
   'book.anyone': 'Anyone available',
   'book.when': 'Choose a time',
@@ -339,6 +344,7 @@ export const en = {
   'error.BOOKING_CLOSED': 'Online booking is paused. Please contact the salon.',
   'error.STATUS_NOT_ALLOWED': 'The appointment has already moved on. Reopen it to see its status.',
   'error.CHANGED_ELSEWHERE': 'Someone else just changed this. Reopen it and try again.',
+  'error.SERVICES_REMAIN': 'Another service follows yours. The last person completes the appointment.',
   'error.STAFF_HAS_BOOKINGS': 'This person still has bookings then. Move or cancel them first.',
   'error.TRIAL_EXPIRED': 'The free trial has ended.',
 } as const;

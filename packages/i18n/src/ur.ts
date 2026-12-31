@@ -142,6 +142,9 @@ export const ur: Record<Key, string> = {
   'appt.findCustomer': 'نام یا فون',
   'appt.newCustomer': 'نیا گاہک',
   'appt.service': 'سروس',
+  'appt.services': 'سروسز',
+  'appt.addService': 'ایک اور سروس شامل کریں',
+  'appt.total': 'کل',
   'appt.staff': 'عملہ',
   'appt.status': 'حالت',
   'appt.date': 'تاریخ',
@@ -270,7 +273,9 @@ export const ur: Record<Key, string> = {
   'perm.staff.write': 'عملہ اور اوقات بدلنا',
   'perm.settings.write': 'سیلون کی ترتیبات بدلنا',
 
-  'book.choose': 'سروس چنیں',
+  'book.choose': 'ایک یا زیادہ سروسز چنیں',
+  'book.continue': 'وقت چنیں',
+  'book.split': 'یہ سروسز مختلف لوگ کریں گے۔ عملہ سیلون مقرر کرے گا۔',
   'book.with': 'کس سے',
   'book.anyone': 'جو بھی دستیاب ہو',
   'book.when': 'وقت چنیں',
@@ -329,6 +334,7 @@ export const ur: Record<Key, string> = {
   'error.BOOKING_CLOSED': 'آن لائن بکنگ رکی ہوئی ہے۔ براہِ کرم سیلون سے رابطہ کریں۔',
   'error.STATUS_NOT_ALLOWED': 'اپائنٹمنٹ کی حالت بدل چکی ہے۔ اسے دوبارہ کھول کر دیکھیں۔',
   'error.CHANGED_ELSEWHERE': 'کسی اور نے ابھی اسے بدلا ہے۔ دوبارہ کھولیں اور پھر کوشش کریں۔',
+  'error.SERVICES_REMAIN': 'آپ کے بعد ایک اور سروس باقی ہے۔ آخری فرد اپائنٹمنٹ مکمل کرے گا۔',
   'error.STAFF_HAS_BOOKINGS': 'اس وقت اس فرد کی بکنگ موجود ہیں۔ پہلے انہیں منتقل یا منسوخ کریں۔',
   'error.TRIAL_EXPIRED': 'مفت آزمائش ختم ہو چکی ہے۔',
 };

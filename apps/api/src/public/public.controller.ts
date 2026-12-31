@@ -2,7 +2,7 @@ import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query } from '@n
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { z } from 'zod';
-import { AvailabilityQuery, normalizePhone, PublicBookingInput, PublicCancelInput, PublicRescheduleInput } from '@salon/contracts';
+import { AvailabilityQuery, MoveAvailabilityQuery, normalizePhone, PublicBookingInput, PublicCancelInput, PublicRescheduleInput } from '@salon/contracts';
 import type { Business } from '@salon/database';
 import { AppointmentsService } from '../appointments/appointments.service';
 import { Db, type Tx } from '../common/db';
@@ -78,7 +78,7 @@ export class PublicController {
   @Get('salons/:slug/availability') @Doc('Free times for a service on a date')
   async availability(@Param('slug') slug: string, @Query(zod(AvailabilityQuery)) q: z.output<typeof AvailabilityQuery>) {
     const b = await this.open(slug);
-    return this.db.tenant(b.id, (tx) => this.scheduler.slots(tx, b, q, this.limits(b)));
+    return this.db.tenant(b.id, async (tx) => this.scheduler.slots(tx, b, await this.scheduler.parts(tx, b.id, q.services), q.date, this.limits(b)));
   }
 
   @strict @Post('salons/:slug/bookings') @Doc('Book as a guest. Requires Idempotency-Key', PublicBookingInput)
@@ -121,14 +121,11 @@ export class PublicController {
     const { business: b, id } = await this.byToken(token);
     return this.db.tenant(b.id, async (tx) => {
       const a = await this.appointments.find(tx, b.id, id);
-      const staff = await tx.staffProfile.findUniqueOrThrow({ where: { id: a.staffId }, select: { name: true } });
+      const staff = await tx.staffProfile.findMany({ where: { businessId: b.id, id: { in: a.services.map((s) => s.staffId) } }, select: { id: true, name: true } });
       return {
         reference: a.reference,
         status: a.status,
-        serviceId: a.serviceId,
-        serviceName: a.serviceName,
-        staffId: a.staffId,
-        staffName: staff.name,
+        services: a.services.map((s) => ({ name: s.serviceName, startsAt: s.startsAt, staffName: staff.find((p) => p.id === s.staffId)?.name ?? '' })),
         startsAt: a.startsAt,
         endsAt: a.endsAt,
         priceMinor: a.priceMinor,
@@ -136,6 +133,16 @@ export class PublicController {
         canChange: this.appointments.guestCanChange(b, a),
         salon: { name: b.name, slug: b.slug, phone: b.phone, timezone: b.timezone, cancelWindowMin: b.cancelWindowMin, maxAdvanceDays: b.maxAdvanceDays },
       };
+    });
+  }
+
+  @Get('bookings/:token/availability') @Doc('Times this booking could move to, with the same staff')
+  async moveAvailability(@Param('token') token: string, @Query(zod(MoveAvailabilityQuery.pick({ date: true }))) q: { date: string }) {
+    const { business, id } = await this.byToken(token);
+    const b = await this.open(business.slug);
+    return this.db.tenant(b.id, async (tx) => {
+      const a = await this.appointments.find(tx, b.id, id);
+      return this.scheduler.slots(tx, b, this.appointments.movable(a), q.date, { ...this.limits(b), ignoreAppointmentId: a.id });
     });
   }
 

@@ -9,7 +9,7 @@ export const APPOINTMENT_STATUSES = [
 ] as const;
 export type AppointmentStatus = (typeof APPOINTMENT_STATUSES)[number];
 
-/** Statuses that hold a staff member's time. Must match the appointments_no_overlap constraint. */
+/** Statuses that hold a staff member's time. Must match is_active_status() in the database. */
 export const ACTIVE_STATUSES: AppointmentStatus[] = ['PENDING_CONFIRMATION', 'CONFIRMED', 'CHECKED_IN', 'IN_PROGRESS'];
 
 const TRANSITIONS: Record<AppointmentStatus, AppointmentStatus[]> = {

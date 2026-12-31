@@ -41,14 +41,14 @@ export class CustomersController {
       const customer = await this.find(tx, ws, id);
       const appointments = await tx.appointment.findMany({
         where,
-        include: { staff: { select: { name: true } } },
+        include: { services: { orderBy: { position: 'asc' }, include: { staff: { select: { id: true, name: true } } } } },
         omit: { idempotencyKey: true, idempotencyHash: true },
         orderBy: { startsAt: 'desc' },
         take: 50,
       });
       const done = { ...where, status: 'COMPLETED' as const };
       const totals = await tx.appointment.aggregate({ where: done, _count: true, _sum: { priceMinor: true }, _max: { startsAt: true } });
-      const [top] = await tx.appointment.groupBy({ by: ['staffId'], where: done, _count: true, orderBy: { _count: { staffId: 'desc' } }, take: 1 });
+      const [top] = await tx.appointmentService.groupBy({ by: ['staffId'], where: { businessId: ws.businessId, appointment: done }, _count: true, orderBy: { _count: { staffId: 'desc' } }, take: 1 });
       const preferred = top && (await tx.staffProfile.findUnique({ where: { id: top.staffId }, select: { name: true } }));
       const consents = await tx.customerConsent.findMany({ where, orderBy: { createdAt: 'desc' }, distinct: ['channel'] });
       return {

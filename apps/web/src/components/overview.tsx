@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import type { Appointment } from '@/lib/types';
 import { AppointmentDialog, NewAppointmentDialog } from './appointments';
-import { Button, Loading, Ltr, Problem, Status } from './ui';
+import { Button, Loading, Ltr, Names, Problem, Status } from './ui';
 import { PageHead, useWorkspace } from './workspace';
 
 interface Overview { counts: Partial<Record<AppointmentStatus, number>>; completedValueMinor: number; next: Appointment[] }
@@ -47,7 +47,7 @@ export function OverviewPage() {
                 <li key={a.id}>
                   <button type="button" onClick={() => setOpen(a.id)} className="grid w-full grid-cols-[5.5rem_1fr] items-start gap-x-3 gap-y-1.5 sm:grid-cols-[6.5rem_1fr_auto] sm:items-center px-4 py-3 text-start hover:bg-lilac/50">
                     <span><span className="font-semibold">{time(a.startsAt, business.timezone)}</span>{day(a.startsAt) !== today && <span className="block text-sm text-soft">{day(a.startsAt)}</span>}</span>
-                    <span className="min-w-0"><bdi className="block truncate font-medium">{a.customer.name}</bdi><span className="block truncate text-soft"><bdi>{a.serviceName}</bdi>, <bdi>{a.staff.name}</bdi></span></span>
+                    <span className="min-w-0"><bdi className="block truncate font-medium">{a.customer.name}</bdi><span className="block truncate text-soft"><Names list={[...a.services.map((s) => s.serviceName), ...a.services.map((s) => s.staff.name)]} /></span></span>
                     <span className="col-start-2 sm:col-start-3"><Status value={a.status} /></span>
                   </button>
                 </li>

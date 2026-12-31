@@ -126,19 +126,50 @@ export const NoteInput = z.object({ body: z.string().trim().min(1).max(2000) });
 export const ConsentInput = z.object({ channel: z.enum(['EMAIL', 'SMS', 'WHATSAPP']), granted: z.boolean() });
 
 // ---------- Appointments ----------
-export const AvailabilityQuery = z.object({ serviceId: id, staffId: id.optional(), date: isoDate });
+export const MAX_SERVICES = 8;
+const chosen = z.object({
+  serviceId: id,
+  /** Leave out to assign anyone available. */
+  staffId: id.nullish(),
+});
+export type ChosenService = z.output<typeof chosen>;
+/** In the order they will be done. */
+const services = z
+  .array(chosen)
+  .min(1)
+  .max(MAX_SERVICES)
+  .refine((l) => new Set(l.map((s) => s.serviceId)).size === l.length, 'service_repeated');
+
+/** Query form of a service list: "serviceId:staffId,serviceId". The staff part is optional. */
+export const servicesParam = (list: ChosenService[]): string => list.map((s) => (s.staffId ? `${s.serviceId}:${s.staffId}` : s.serviceId)).join(',');
+export const AvailabilityQuery = z.object({
+  services: z
+    .string()
+    .max(1000)
+    .transform((v): ChosenService[] => v.split(',').map((p) => ({ serviceId: p.split(':')[0] ?? '', staffId: p.split(':')[1] || null })))
+    .pipe(services),
+  date: isoDate,
+});
+export const MoveAvailabilityQuery = z.object({
+  date: isoDate,
+  /** One entry per service in order: a staff ID, or "any". Leave out to keep the same people. */
+  staff: z.string().max(400).transform((v) => v.split(',').map((x) => (x === 'any' ? null : x))).pipe(z.array(id.nullable())).optional(),
+});
 export const CreateAppointmentInput = z.object({
   customerId: id,
-  serviceId: id,
-  /** Leave out to assign any available staff member. */
-  staffId: id.nullish(),
+  services,
   startsAt: instant,
   notes: optionalText(500),
 });
 export const WalkInInput = CreateAppointmentInput.omit({ startsAt: true });
 export const StatusInput = z
   .object({ status: z.enum(APPOINTMENT_STATUSES), reason: optionalText(300) });
-export const RescheduleInput = z.object({ startsAt: instant, staffId: id.nullish(), reason: optionalText(300) });
+export const RescheduleInput = z.object({
+  startsAt: instant,
+  /** One entry per service in order; null means anyone. Leave out to keep the same people. */
+  staff: z.array(id.nullable()).max(MAX_SERVICES).optional(),
+  reason: optionalText(300),
+});
 export const ListAppointmentsQuery = z.object({
   from: isoDate,
   to: isoDate,
@@ -148,8 +179,7 @@ export const ListAppointmentsQuery = z.object({
 
 // ---------- Public booking ----------
 export const PublicBookingInput = z.object({
-  serviceId: id,
-  staffId: id.nullish(),
+  services,
   startsAt: instant,
   name,
   phone: phoneText,

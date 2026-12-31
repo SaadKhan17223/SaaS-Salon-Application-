@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { z } from 'zod';
-import { ACTIVE_STATUSES, CategoryInput, LeaveInput, ScheduleInput, ServiceInput, StaffInput } from '@salon/contracts';
+import { CategoryInput, LeaveInput, ScheduleInput, ServiceInput, StaffInput } from '@salon/contracts';
 import { Db, type Tx } from '../common/db';
 import { AppError, notFound } from '../common/errors';
 import { WorkspaceGuard } from '../common/guards';
@@ -109,8 +109,8 @@ export class StaffController {
     return this.db.tenant(ws.businessId, async (tx) => {
       const before = await this.find(tx, ws.businessId, id);
       if (before.active && !input.active) {
-        const upcoming = await tx.appointment.count({
-          where: { businessId: ws.businessId, staffId: id, status: { in: ACTIVE_STATUSES }, endsAt: { gt: this.clock.now() } },
+        const upcoming = await tx.appointmentService.count({
+          where: { businessId: ws.businessId, staffId: id, active: true, endsAt: { gt: this.clock.now() } },
         });
         if (upcoming) throw new AppError(409, 'STAFF_HAS_BOOKINGS', { upcoming });
       }
@@ -136,8 +136,8 @@ export class StaffController {
   leave(@Ws() ws: Workspace, @Param('id', IdPipe) staffId: string, @Body(zod(LeaveInput)) input: z.output<typeof LeaveInput>) {
     return this.db.tenant(ws.businessId, async (tx) => {
       await this.find(tx, ws.businessId, staffId);
-      const clash = await tx.appointment.count({
-        where: { businessId: ws.businessId, staffId, status: { in: ACTIVE_STATUSES }, startsAt: { lt: input.endsAt }, endsAt: { gt: input.startsAt } },
+      const clash = await tx.appointmentService.count({
+        where: { businessId: ws.businessId, staffId, active: true, startsAt: { lt: input.endsAt }, endsAt: { gt: input.startsAt } },
       });
       if (clash) throw new AppError(409, 'STAFF_HAS_BOOKINGS', { upcoming: clash });
       return tx.staffLeave.create({ data: { ...input, businessId: ws.businessId, staffId } });

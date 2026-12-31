@@ -296,7 +296,7 @@ export class WorkspaceController {
         customers: await tx.customer.findMany({ where, include: { notes: true, consents: true } }),
         services: await tx.service.findMany({ where }),
         staff: await tx.staffProfile.findMany({ where }),
-        appointments: await tx.appointment.findMany({ where, omit: { idempotencyKey: true, idempotencyHash: true }, include: { events: true } }),
+        appointments: await tx.appointment.findMany({ where, omit: { idempotencyKey: true, idempotencyHash: true }, include: { services: true, events: true } }),
       };
       await audit(tx, ws, { action: 'data.exported', resource: 'business', resourceId: ws.businessId, after: { customers: data.customers.length, appointments: data.appointments.length } });
       return data;

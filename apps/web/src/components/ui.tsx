@@ -100,6 +100,12 @@ export function Status({ value }: { value: AppointmentStatus }) {
 /** Keeps phone numbers and references readable inside right-to-left text. */
 export const Ltr = ({ children }: { children: ReactNode }) => <bdi dir="ltr">{children}</bdi>;
 
+/** Joins names of mixed scripts, each keeping its own direction. */
+export function Names({ list }: { list: string[] }) {
+  const { locale } = useI18n();
+  return <>{[...new Set(list)].map((n, i) => <span key={n}>{i > 0 && (locale === 'ur' ? '، ' : ', ')}<bdi>{n}</bdi></span>)}</>;
+}
+
 /** Runs an async action with busy and error state. */
 export function useAction<A extends unknown[]>(fn: (...a: A) => Promise<unknown>) {
   const [busy, setBusy] = useState(false);

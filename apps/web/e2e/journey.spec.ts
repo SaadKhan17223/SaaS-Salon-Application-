@@ -43,6 +43,10 @@ test('owner opens a salon, a customer books, reception completes it', async ({ p
   await page.getByLabel('Price (PKR)').fill('1,500');
   await page.getByRole('button', { name: 'Add service' }).click();
   await expect(page.getByRole('listitem').filter({ hasText: 'Haircut' })).toContainText('1,500');
+  await page.getByLabel('Name', { exact: true }).nth(1).fill('Beard trim');
+  await page.getByLabel('Price (PKR)').fill('500');
+  await page.getByRole('button', { name: 'Add service' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Beard trim' })).toBeVisible();
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('button', { name: 'Open my salon' }).click();
   await expect(page.getByText(/Free trial ends/)).toBeVisible();
@@ -50,7 +54,12 @@ test('owner opens a salon, a customer books, reception completes it', async ({ p
   // A customer, on a phone, with no account.
   const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-GB' })).newPage();
   await phone.goto(`/b/${slug}`);
-  await phone.getByRole('button', { name: /Haircut/ }).click();
+  await phone.getByRole('checkbox', { name: /Haircut/ }).check();
+  await phone.getByRole('checkbox', { name: /Beard trim/ }).check();
+  await expect(phone.getByRole('status')).toContainText('2,000');
+  await expect(phone.getByRole('status')).toContainText('1 hour');
+  await noSidewaysScroll(phone);
+  await phone.getByRole('button', { name: 'Choose a time' }).click();
   await phone.getByRole('button', { name: /^[A-Z][a-z]{2,3}\s?\d+$/ }).nth(1).click();
   const slot = phone.getByRole('button', { name: /^2:00\s?pm$/i });
   await slot.click();
@@ -71,6 +80,7 @@ test('owner opens a salon, a customer books, reception completes it', async ({ p
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('4:00');
   await expect(dialog).toContainText('by the customer');
+  await expect(dialog.getByRole('list', { name: 'Services' }).getByRole('listitem')).toHaveCount(3); // two services and the total
   for (const action of ['Check in', 'Start service', 'Complete']) await dialog.getByRole('button', { name: action }).click();
   await expect(dialog.getByRole('button', { name: 'Complete' })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Close' }).click();
@@ -85,10 +95,12 @@ test('owner opens a salon, a customer books, reception completes it', async ({ p
   await dialog.getByRole('button', { name: 'Add customer' }).click();
   await dialog.getByRole('button', { name: 'Use Sara Malik' }).click();
   await dialog.getByLabel('Service').selectOption({ index: 1 });
+  await dialog.getByRole('button', { name: 'Add another service' }).click();
+  await dialog.getByLabel('Service').nth(1).selectOption({ index: 1 });
   await dialog.getByRole('button', { name: /^12:00\s?pm$/i }).click();
   await dialog.getByRole('button', { name: 'Book appointment' }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole('list', { name: 'Hina' }).getByRole('button')).toHaveCount(2);
+  await expect(page.getByRole('list', { name: 'Hina' }).getByRole('button')).toHaveCount(4);
 
   // Same screens in Urdu.
   await page.getByRole('button', { name: 'اردو' }).filter({ visible: true }).click();
@@ -123,6 +135,7 @@ for (const [lang, dir] of [['en', 'ltr'], ['ur', 'rtl']] as const) {
       if (process.env.SHOTS) {
         for (const [n, path] of [['home', '/'], ['book', '/b/demo-lahore']] as const) {
           await page.goto(path, { waitUntil: 'networkidle' });
+          if (n === 'book') for (const i of [3, 4]) await page.getByRole('checkbox').nth(i).check();
           await page.screenshot({ path: `${process.env.SHOTS}/${lang}-${width}-${n}.png`, fullPage: true });
         }
       }

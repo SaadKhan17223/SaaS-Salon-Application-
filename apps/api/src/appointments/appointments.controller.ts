@@ -2,7 +2,7 @@ import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query, UseGuards
 import { ApiTags } from '@nestjs/swagger';
 import { DateTime } from 'luxon';
 import type { z } from 'zod';
-import { AvailabilityQuery, CreateAppointmentInput, ListAppointmentsQuery, RescheduleInput, StatusInput, WalkInInput } from '@salon/contracts';
+import { AvailabilityQuery, CreateAppointmentInput, ListAppointmentsQuery, MoveAvailabilityQuery, RescheduleInput, StatusInput, WalkInInput } from '@salon/contracts';
 import { Db, type Tx } from '../common/db';
 import { AppError, notFound } from '../common/errors';
 import { WorkspaceGuard } from '../common/guards';
@@ -30,8 +30,8 @@ export class AppointmentsController {
     const all = ws.permissions.includes('appointments.read');
     if (!all && !ws.staffId) throw new AppError(403, 'NO_STAFF_PROFILE');
     return {
-      where: { businessId: ws.businessId, ...(all ? {} : { staffId: ws.staffId! }) },
-      include: { customer: { select: { id: true, name: true, phone: all } }, staff: { select: { id: true, name: true } } },
+      where: { businessId: ws.businessId, ...(all ? {} : { services: { some: { staffId: ws.staffId! } } }) },
+      include: { customer: { select: { id: true, name: true, phone: all } }, services: { orderBy: { position: 'asc' }, include: { staff: { select: { id: true, name: true } } } } },
       omit: { idempotencyKey: true, idempotencyHash: true },
     } as const;
   }
@@ -70,7 +70,17 @@ export class AppointmentsController {
 
   @Get('availability') @Can('appointments.write') @Doc('Free times for a service on a date')
   availability(@Ws() ws: Workspace, @Query(zod(AvailabilityQuery)) q: z.output<typeof AvailabilityQuery>) {
-    return this.db.tenant(ws.businessId, (tx) => this.scheduler.slots(tx, ws.business, q, { notBefore: this.clock.now() }));
+    return this.db.tenant(ws.businessId, async (tx) =>
+      this.scheduler.slots(tx, ws.business, await this.scheduler.parts(tx, ws.businessId, q.services), q.date, { notBefore: this.clock.now() }),
+    );
+  }
+
+  @Get('appointments/:id/availability') @Can('appointments.write') @Doc('Times this appointment could move to')
+  moveAvailability(@Ws() ws: Workspace, @Param('id', IdPipe) id: string, @Query(zod(MoveAvailabilityQuery)) q: z.output<typeof MoveAvailabilityQuery>) {
+    return this.db.tenant(ws.businessId, async (tx) => {
+      const a = await this.appointments.find(tx, ws.businessId, id);
+      return this.scheduler.slots(tx, ws.business, this.appointments.movable(a, q.staff), q.date, { notBefore: this.clock.now(), ignoreAppointmentId: a.id });
+    });
   }
 
   @Get('appointments') @Can('appointments.read', 'appointments.own') @Doc('Appointments between two local dates')
@@ -81,7 +91,7 @@ export class AppointmentsController {
     return this.db.tenant(ws.businessId, (tx) =>
       tx.appointment.findMany({
         // AND, so a staffId filter can narrow a staff member's scope but never widen it.
-        where: { AND: [where, { startsAt: this.range(ws, q.from, q.to), staffId: q.staffId, status: q.status }] },
+        where: { AND: [where, { startsAt: this.range(ws, q.from, q.to), status: q.status, ...(q.staffId ? { services: { some: { staffId: q.staffId } } } : {}) }] },
         include,
         omit,
         orderBy: { startsAt: 'asc' },
@@ -140,9 +150,11 @@ export class AppointmentsController {
     await this.db.tenant(ws.businessId, async (tx) => {
       const a = await this.appointments.find(tx, ws.businessId, id);
       if (!ws.permissions.includes('appointments.write')) {
-        if (a.staffId !== ws.staffId) throw notFound('appointment');
+        if (!a.services.some((s) => s.staffId === ws.staffId)) throw notFound('appointment');
         // Staff run the service itself. Confirming, cancelling and no-shows stay with the front desk.
         if (input.status !== 'IN_PROGRESS' && input.status !== 'COMPLETED') throw new AppError(403, 'FORBIDDEN');
+        // Completing releases everyone's time, so it belongs to whoever does the last service.
+        if (input.status === 'COMPLETED' && a.services.at(-1)!.staffId !== ws.staffId) throw new AppError(409, 'SERVICES_REMAIN');
       }
       await this.appointments.setStatus(tx, a, input.status, actorOf(ws), input.reason);
     });
@@ -154,7 +166,7 @@ export class AppointmentsController {
     if (startsAt < this.clock.now()) throw new AppError(400, 'SLOT_PAST');
     await this.db.tenant(ws.businessId, async (tx) => {
       const a = await this.appointments.find(tx, ws.businessId, id);
-      await this.appointments.reschedule(tx, ws.business, a, { startsAt, staffId: input.staffId }, actorOf(ws), input.reason);
+      await this.appointments.reschedule(tx, ws.business, a, { startsAt, staff: input.staff }, actorOf(ws), input.reason);
     });
   }
 }

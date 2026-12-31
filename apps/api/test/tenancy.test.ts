@@ -121,7 +121,7 @@ describe('tenant isolation', () => {
     await h.call('put', `${a.w}/services/${b.serviceId}`, { name: 'x', durationMin: 30, priceMinor: 1 }, t).expect(404);
     await h.call('put', `${a.w}/staff/${b.staffIds[0]}`, { name: 'x' }, t).expect(404);
     await h.call('post', `${a.w}/services`, { name: 'x', durationMin: 30, priceMinor: 1, staffIds: b.staffIds }, t).expect(409);
-    await h.call('post', `${a.w}/appointments`, { customerId, serviceId: a.serviceId, startsAt: '2030-01-07T05:00:00Z' }, t).expect(404);
+    await h.call('post', `${a.w}/appointments`, { customerId, services: [{ serviceId: a.serviceId }], startsAt: '2030-01-07T05:00:00Z' }, t).expect(404);
     const search = await h.call('get', `${a.w}/customers?q=Ayesha`, undefined, t).expect(200);
     expect(search.body.total).toBe(0);
   });

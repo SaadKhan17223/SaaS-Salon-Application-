@@ -3,11 +3,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { DateTime } from 'luxon';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { canReschedule, nextStatuses, type AppointmentStatus } from '@salon/contracts';
+import { canReschedule, MAX_SERVICES, nextStatuses, servicesParam, type AppointmentStatus } from '@salon/contracts';
 import { api, ApiError } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import type { Appointment, AppointmentDetail, Catalog, Customer, Slot, Staff } from '@/lib/types';
-import { Button, Chevron, cx, Dialog, Input, Loading, Ltr, Notice, Problem, Select, Status, statusTone, str, useAction, values } from './ui';
+import { Button, Chevron, cx, Dialog, Input, Loading, Ltr, Names, Notice, Problem, Select, Status, statusTone, str, useAction, values } from './ui';
 import { PageHead, useWorkspace } from './workspace';
 
 export const localDate = (d: string | Date, zone: string) => DateTime.fromJSDate(new Date(d), { zone }).toISODate()!;
@@ -57,9 +57,11 @@ export function CalendarPage() {
   const noon = (iso: string) => DateTime.fromISO(iso, { zone }).set({ hour: 12 }).toJSDate();
   const step = view === 'day' ? 1 : 7;
 
+  // Staff see their own column only, even when a colleague does part of the visit.
+  const { staffId: mine } = useWorkspace();
   const chairs = all
-    ? (staff.data ?? []).filter((s) => (staffId ? s.id === staffId : s.active || q.data?.some((a) => a.staff.id === s.id)))
-    : [...new Map((q.data ?? []).map((a) => [a.staff.id, { ...a.staff, shifts: [], breaks: [] }])).values()];
+    ? (staff.data ?? []).filter((s) => (staffId ? s.id === staffId : s.active || q.data?.some((a) => a.services.some((x) => x.staff.id === s.id))))
+    : [...new Map((q.data ?? []).flatMap((a) => a.services).map((x) => [x.staff.id, { ...x.staff, shifts: [], breaks: [] }])).values()].filter((c) => c.id === mine);
 
   return (
     <>
@@ -106,7 +108,7 @@ function DayGrid({ day, rows, chairs, zone, onOpen }: { day: string; rows: Appoi
   const min = (iso: string) => DateTime.fromISO(iso).diff(start, 'minutes').minutes;
   const todays = (c: Chair, k: 'shifts' | 'breaks') => c[k].filter((s) => s.weekday === start.weekday);
   // Fit the grid to working hours, widened by anything booked outside them.
-  const edges = [...chairs.flatMap((c) => todays(c, 'shifts').flatMap((s) => [s.startMin, s.endMin])), ...rows.flatMap((r) => [min(r.startsAt), min(r.endsAt)])];
+  const edges = [...chairs.flatMap((c) => todays(c, 'shifts').flatMap((s) => [s.startMin, s.endMin])), ...rows.flatMap((r) => r.services.flatMap((x) => [min(x.startsAt), min(x.endsAt)]))];
   const first = Math.floor((edges.length ? Math.min(...edges) : 540) / 60);
   const last = Math.max(first + 1, Math.ceil((edges.length ? Math.max(...edges) : 1080) / 60));
   const y = (m: number) => (m - first * 60) * PX_PER_MIN;
@@ -131,14 +133,14 @@ function DayGrid({ day, rows, chairs, zone, onOpen }: { day: string; rows: Appoi
               {[...shifts, { startMin: last * 60, endMin: last * 60 }].reduce<{ at: number; gaps: [number, number][] }>((a, s) => ({ at: s.endMin, gaps: s.startMin > a.at ? [...a.gaps, [a.at, s.startMin]] : a.gaps }), { at: first * 60, gaps: [] }).gaps
                 .concat(todays(c, 'breaks').map((b) => [b.startMin, b.endMin]))
                 .map(([a, b]) => <li key={`${a}-${b}`} aria-hidden className="absolute inset-x-0 bg-rule/45" style={{ top: y(a), height: (b - a) * PX_PER_MIN }} />)}
-              {rows.filter((r) => r.staff.id === c.id).map((r) => {
+              {rows.flatMap((r) => r.services.filter((x) => x.staff.id === c.id).map((x) => ({ r, x }))).map(({ r, x }) => {
                 const dead = r.status === 'CANCELLED' || r.status === 'NO_SHOW';
-                const h = (min(r.endsAt) - min(r.startsAt)) * PX_PER_MIN;
+                const h = (min(x.endsAt) - min(x.startsAt)) * PX_PER_MIN;
                 return (
-                  <li key={r.id} className={cx('absolute', dead ? 'end-1 z-0 w-1/3 opacity-80' : 'inset-x-1 z-10')} style={{ top: y(min(r.startsAt)) + 1, height: Math.max(h - 2, 24) }}>
+                  <li key={x.id} className={cx('absolute', dead ? 'end-1 z-0 w-1/3 opacity-80' : 'inset-x-1 z-10')} style={{ top: y(min(x.startsAt)) + 1, height: Math.max(h - 2, 24) }}>
                     <button type="button" onClick={() => onOpen(r.id)} className={cx('flex size-full flex-col justify-start overflow-hidden rounded-md px-2 py-1 text-start text-sm leading-snug hover:brightness-95', statusTone(r.status))}>
-                      <span className="block w-full truncate"><bdi className="font-semibold">{r.customer.name}</bdi> <span>{time(r.startsAt, zone)}</span></span>
-                      {h > 40 && <span className="block truncate">{r.serviceName}</span>}
+                      <span className="block w-full truncate"><bdi className="font-semibold">{r.customer.name}</bdi> {time(x.startsAt, zone)}</span>
+                      {h > 40 && <span className="block truncate"><bdi>{x.serviceName}</bdi></span>}
                       {h > 64 && <span className="block truncate">{t(`status.${r.status}`)}</span>}
                     </button>
                   </li>
@@ -167,7 +169,7 @@ function WeekList({ from, rows, zone, onOpen }: { from: string; rows: Appointmen
             <ul className="grid gap-1">
               {list.map((r) => (
                 <li key={r.id}><button type="button" onClick={() => onOpen(r.id)} className={cx('w-full rounded-md px-2 py-1.5 text-start text-sm leading-snug', statusTone(r.status))}>
-                  <span className="block font-semibold">{time(r.startsAt, zone)}</span><bdi className="block truncate">{r.customer.name}</bdi><bdi className="block truncate">{r.staff.name}</bdi>
+                  <span className="block font-semibold">{time(r.startsAt, zone)}</span><bdi className="block truncate">{r.customer.name}</bdi><span className="block truncate"><Names list={r.services.map((x) => x.staff.name)} /></span>
                 </button></li>
               ))}
             </ul>
@@ -210,12 +212,15 @@ export function AppointmentDialog({ id, onClose }: { id: string; onClose: () => 
         </div>
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5">
           <dt className="text-soft">{t('appt.time')}</dt><dd>{dateLong(a.startsAt, zone)}, {time(a.startsAt, zone)} – {time(a.endsAt, zone)}</dd>
-          <dt className="text-soft">{t('appt.service')}</dt><dd>{a.serviceName}</dd>
-          <dt className="text-soft">{t('appt.staff')}</dt><dd><bdi>{a.staff.name}</bdi></dd>
-          <dt className="text-soft">{t('appt.price')}</dt><dd>{money(a.priceMinor, a.currency)}</dd>
           <dt className="text-soft">{t('appt.reference')}</dt><dd><Ltr>{a.reference}</Ltr></dd>
           {a.notes && <><dt className="text-soft">{t('appt.notes')}</dt><dd dir="auto">{a.notes}</dd></>}
         </dl>
+        <ul className="border-y border-rule" aria-label={t('appt.services')}>
+          {a.services.map((x) => (
+            <li key={x.id} className="grid grid-cols-[1fr_auto] gap-x-4 border-b border-rule py-2 last:border-b-0"><bdi className="font-medium">{x.serviceName}</bdi><span>{money(x.priceMinor, a.currency)}</span><span className="text-soft">{time(x.startsAt, zone)}, <bdi>{x.staff.name}</bdi></span></li>
+          ))}
+          {a.services.length > 1 && <li className="flex justify-between py-2 font-semibold"><span>{t('appt.total')}</span><span>{money(a.priceMinor, a.currency)}</span></li>}
+        </ul>
         <Problem error={act.error} />
         {ending ? (
           <form onSubmit={(e) => { e.preventDefault(); act.run(ending); }} className="grid gap-3 rounded-xl border border-rule bg-sheet p-4">
@@ -254,17 +259,23 @@ function MoveForm({ a, onBack, onDone }: { a: Appointment; onBack: () => void; o
   const { t } = useI18n();
   const { base, business } = useWorkspace();
   const today = localDate(new Date(), business.timezone);
-  const [staffId, setStaffId] = useState(a.staff.id);
+  const [people, setPeople] = useState(a.services.map((x) => x.staff.id));
   const was = localDate(a.startsAt, business.timezone);
   const [date, setDate] = useState(was < today ? today : was);
   const [startsAt, pick] = useState<string | null>(null);
   const staff = useQuery({ queryKey: ['staff', business.id], queryFn: () => api<Staff[]>(`${base}/staff`) });
-  const slots = useQuery({ queryKey: ['appts', business.id, 'slots', a.serviceId, staffId, date], queryFn: () => api<Slot[]>(`${base}/availability?${new URLSearchParams({ serviceId: a.serviceId, staffId, date })}`) });
-  const go = useAction(async () => { await api(`${base}/appointments/${a.id}/reschedule`, { body: { startsAt, staffId } }); await onDone(); });
+  const param = people.map((p) => p || 'any').join(',');
+  const slots = useQuery({ queryKey: ['appts', business.id, 'move', a.id, param, date], queryFn: () => api<Slot[]>(`${base}/appointments/${a.id}/availability?${new URLSearchParams({ staff: param, date })}`) });
+  const go = useAction(async () => { await api(`${base}/appointments/${a.id}/reschedule`, { body: { startsAt, staff: people.map((p) => p || null) } }); await onDone(); });
   return (
     <div className="grid gap-4 rounded-xl border border-rule bg-sheet p-4">
       <div className="grid gap-4 sm:grid-cols-2">
-        <Select label={t('appt.staff')} value={staffId} onChange={(e) => { setStaffId(e.target.value); pick(null); }}>{staff.data?.filter((s) => s.active && s.serviceIds.includes(a.serviceId)).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>
+        {a.services.map((x, k) => (
+          <Select key={x.id} label={x.serviceName} value={people[k]} onChange={(e) => { setPeople(people.map((p, n) => (n === k ? e.target.value : p))); pick(null); }}>
+            <option value="">{t('common.any')}</option>
+            {staff.data?.filter((p) => p.active && p.serviceIds.includes(x.serviceId)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </Select>
+        ))}
         <Input label={t('appt.date')} type="date" min={today} value={date} onChange={(e) => { setDate(e.target.value); pick(null); }} />
       </div>
       <TimeGrid slots={slots.data} value={startsAt} onPick={pick} timezone={business.timezone} empty={t('appt.noTimes')} />
@@ -282,23 +293,25 @@ export function NewAppointmentDialog({ onClose, walkIn = false, initialDate }: {
   const refresh = useRefreshAppointments();
   const today = localDate(new Date(), business.timezone);
   const [customer, setCustomer] = useState<Customer | null>(null);
-  const [serviceId, setServiceId] = useState('');
-  const [staffId, setStaffId] = useState('');
+  const [rows, setRows] = useState([{ serviceId: '', staffId: '' }]);
   const [date, setDate] = useState(initialDate ?? today);
   const [startsAt, pick] = useState<string | null>(null);
   const [notes, setNotes] = useState('');
   const key = useRef(crypto.randomUUID());
   const catalog = useQuery({ queryKey: ['services', business.id], queryFn: () => api<Catalog>(`${base}/services`) });
   const staff = useQuery({ queryKey: ['staff', business.id], queryFn: () => api<Staff[]>(`${base}/staff`) });
+  const chosen = rows.filter((x) => x.serviceId).map((x) => ({ serviceId: x.serviceId, staffId: x.staffId || null }));
+  const param = servicesParam(chosen);
+  const change = (k: number, next: { serviceId: string; staffId: string } | null) => { setRows(rows.flatMap((x, n) => (n === k ? (next ? [next] : []) : [x]))); pick(null); };
   const slots = useQuery({
-    queryKey: ['appts', business.id, 'slots', serviceId, staffId, date],
-    enabled: !!serviceId && !walkIn,
-    queryFn: () => api<Slot[]>(`${base}/availability?${new URLSearchParams({ serviceId, date, ...(staffId && { staffId }) })}`),
+    queryKey: ['appts', business.id, 'slots', param, date],
+    enabled: chosen.length > 0 && !walkIn,
+    queryFn: () => api<Slot[]>(`${base}/availability?${new URLSearchParams({ services: param, date })}`),
   });
   // A changed form is a new request; an unchanged retry must reuse its key.
-  useEffect(() => { key.current = crypto.randomUUID(); }, [customer, serviceId, staffId, startsAt, notes]);
+  useEffect(() => { key.current = crypto.randomUUID(); }, [customer, param, startsAt, notes]);
   const go = useAction(async () => {
-    const body = { customerId: customer!.id, serviceId, staffId: staffId || null, notes, ...(walkIn ? {} : { startsAt }) };
+    const body = { customerId: customer!.id, services: chosen, notes, ...(walkIn ? {} : { startsAt }) };
     try {
       await api(`${base}/${walkIn ? 'walk-ins' : 'appointments'}`, { body, key: key.current });
     } catch (e) {
@@ -309,30 +322,40 @@ export function NewAppointmentDialog({ onClose, walkIn = false, initialDate }: {
     onClose();
   });
   const offered = catalog.data?.services.filter((s) => s.active && s.staffIds.length) ?? [];
+  const total = (of: (s: Catalog['services'][number]) => number) => offered.filter((s) => chosen.some((c) => c.serviceId === s.id)).reduce((n, s) => n + of(s), 0);
   return (
     <Dialog title={t(walkIn ? 'appt.walkIn' : 'appt.new')} onClose={onClose}>
       <div className="grid gap-5">
         {walkIn && <p className="text-soft">{t('appt.walkInHint')}</p>}
         <CustomerPicker value={customer} onChange={setCustomer} />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Select label={t('appt.service')} value={serviceId} onChange={(e) => { setServiceId(e.target.value); setStaffId(''); pick(null); }}>
-            <option value="" disabled />
-            {offered.map((s) => <option key={s.id} value={s.id}>{(locale === 'ur' && s.nameUr) || s.name}, {duration(s.durationMin)}, {money(s.priceMinor, s.currency)}</option>)}
-          </Select>
-          <Select label={t('appt.staff')} value={staffId} onChange={(e) => { setStaffId(e.target.value); pick(null); }}>
-            <option value="">{t('common.any')}</option>
-            {staff.data?.filter((s) => s.active && (!serviceId || s.serviceIds.includes(serviceId))).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </Select>
+        <div className="grid gap-4">
+          {rows.map((x, k) => (
+            <div key={k} className="grid gap-4 border-b border-rule pb-4 sm:grid-cols-2">
+              <Select label={t('appt.service')} value={x.serviceId} onChange={(e) => change(k, { serviceId: e.target.value, staffId: '' })}>
+                <option value="" disabled />
+                {offered.filter((s) => s.id === x.serviceId || !chosen.some((c) => c.serviceId === s.id)).map((s) => <option key={s.id} value={s.id}>{(locale === 'ur' && s.nameUr) || s.name}, {duration(s.durationMin)}, {money(s.priceMinor, s.currency)}</option>)}
+              </Select>
+              <Select label={t('appt.staff')} value={x.staffId} onChange={(e) => change(k, { ...x, staffId: e.target.value })}>
+                <option value="">{t('common.any')}</option>
+                {staff.data?.filter((s) => s.active && (!x.serviceId || s.serviceIds.includes(x.serviceId))).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </Select>
+              {rows.length > 1 && <Button look="plain" className="justify-self-start" onClick={() => change(k, null)}>{t('common.remove')}</Button>}
+            </div>
+          ))}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Button look="quiet" disabled={chosen.length < rows.length || rows.length >= Math.min(MAX_SERVICES, offered.length)} onClick={() => { setRows([...rows, { serviceId: '', staffId: '' }]); pick(null); }}>{t('appt.addService')}</Button>
+            {chosen.length > 1 && <p><span className="text-soft">{t('appt.total')}</span> <strong>{money(total((s) => s.priceMinor), business.currency)}</strong>, {duration(total((s) => s.durationMin))}</p>}
+          </div>
         </div>
         {!walkIn && (
           <>
             <Input label={t('appt.date')} type="date" min={today} value={date} onChange={(e) => { setDate(e.target.value); pick(null); }} />
-            <div><p className="mb-2 font-medium">{t('appt.time')}</p>{serviceId ? <TimeGrid slots={slots.data} value={startsAt} onPick={pick} timezone={business.timezone} empty={t('appt.noTimes')} /> : <p className="text-soft">{t('appt.pickService')}</p>}</div>
+            <div><p className="mb-2 font-medium">{t('appt.time')}</p>{chosen.length ? <TimeGrid slots={slots.data} value={startsAt} onPick={pick} timezone={business.timezone} empty={t('appt.noTimes')} /> : <p className="text-soft">{t('appt.pickService')}</p>}</div>
           </>
         )}
         <Input label={t('appt.notes')} optional value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} />
         <Problem error={go.error ?? slots.error} />
-        <Button busy={go.busy} disabled={!customer || !serviceId || (!walkIn && !startsAt)} onClick={() => go.run()}>{t(walkIn ? 'appt.startNow' : 'appt.book')}</Button>
+        <Button busy={go.busy} disabled={!customer || chosen.length !== rows.length || (!walkIn && !startsAt)} onClick={() => go.run()}>{t(walkIn ? 'appt.startNow' : 'appt.book')}</Button>
       </div>
     </Dialog>
   );

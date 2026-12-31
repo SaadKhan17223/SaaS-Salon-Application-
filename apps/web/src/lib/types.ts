@@ -26,10 +26,12 @@ export interface Staff {
   id: string; name: string; title: string | null; active: boolean; membershipId: string | null; serviceIds: string[];
   shifts: Interval[]; breaks: Interval[]; leaves: { id: string; startsAt: string; endsAt: string; reason: string | null }[];
 }
+/** One service within an appointment, with its own person and time. */
+export interface BookedService { id: string; serviceId: string; serviceName: string; startsAt: string; endsAt: string; priceMinor: number; staff: { id: string; name: string } }
 export interface Appointment {
   id: string; reference: string; source: 'ONLINE' | 'FRONT_DESK' | 'WALK_IN'; status: AppointmentStatus;
-  startsAt: string; endsAt: string; serviceId: string; serviceName: string; priceMinor: number; currency: string; notes: string | null;
-  customer: { id: string; name: string; phone?: string | null }; staff: { id: string; name: string };
+  startsAt: string; endsAt: string; priceMinor: number; currency: string; notes: string | null; services: BookedService[];
+  customer: { id: string; name: string; phone?: string | null };
 }
 export interface AppointmentDetail extends Appointment {
   events: {

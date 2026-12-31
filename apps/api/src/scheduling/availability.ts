@@ -83,20 +83,101 @@ export function fits(start: number, durationMin: number, bufferMin: number, work
   return work.some((w) => w.start <= start && end <= w.end) && !busy.some((b) => b.start < blocked && start < b.end);
 }
 
-export interface SlotOptions {
+/** One service to place, and what is known about who may do it. */
+export interface Part {
   durationMin: number;
   bufferMin: number;
+  serviceId: string;
+  staffId?: string | null;
+}
+export interface Person {
+  staffId: string;
+  offers: Set<string>;
+  work: Span[];
+  busy: Span[];
+}
+export interface Placed {
+  staffId: string;
+  start: number;
+  end: number;
+  blocked: number;
+}
+
+/**
+ * Places services back to back from `start`, or returns null when they do not all fit.
+ * One person doing everything is preferred. Otherwise work passes on only when it has to, to
+ * whoever comes first in `people`. When one person does several services in a row, clean-up
+ * waits until their last one, using the longest of those buffers.
+ */
+export function place(start: number, parts: Part[], people: Person[]): Placed[] | null {
+  let at = start;
+  const times = parts.map((p) => {
+    const s = at;
+    at += p.durationMin * 60_000;
+    return { start: s, end: at };
+  });
+  const options = parts.map((p, i) =>
+    people.filter((w) => w.offers.has(p.serviceId) && (!p.staffId || p.staffId === w.staffId) && fits(times[i]!.start, p.durationMin, 0, w.work, w.busy)),
+  );
+  if (options.some((o) => !o.length)) return null;
+
+  const close = (who: Person[]): Placed[] | null => {
+    const out = who.map((w, i) => ({ staffId: w.staffId, ...times[i]!, blocked: times[i]!.end }));
+    for (let i = 0; i < out.length; ) {
+      let last = i;
+      let buffer = parts[i]!.bufferMin;
+      while (last + 1 < out.length && who[last + 1] === who[i]) buffer = Math.max(buffer, parts[++last]!.bufferMin);
+      const run = out[last]!;
+      run.blocked = run.end + buffer * 60_000;
+      if (who[i]!.busy.some((b) => b.start < run.blocked && run.end < b.end)) return null;
+      if (out.some((x, j) => j > last && x.staffId === run.staffId && x.start < run.blocked)) return null;
+      i = last + 1;
+    }
+    return out;
+  };
+
+  for (const w of options[0]!) {
+    const whole = options.every((o) => o.includes(w)) ? close(parts.map(() => w)) : null;
+    if (whole) return whole;
+  }
+  // Services share nothing but clean-up time, so few combinations ever fail. The cap keeps a
+  // contrived set of buffers from making this slow; giving up only hides a time, never overbooks.
+  let budget = 500;
+  const search = (who: Person[]): Placed[] | null => {
+    if (who.length === parts.length) return budget-- > 0 ? close(who) : null;
+    const prev = who.at(-1);
+    const next = options[who.length]!;
+    for (const w of prev && next.includes(prev) ? [prev, ...next.filter((x) => x !== prev)] : next) {
+      if (budget <= 0) return null;
+      const found = search([...who, w]);
+      if (found) return found;
+    }
+    return null;
+  };
+  return search([]);
+}
+
+export interface SlotOptions {
   stepMin: number;
   notBefore: number;
   notAfter: number;
 }
 
-export function slots(work: Span[], busy: Span[], o: SlotOptions): number[] {
-  const out: number[] = [];
-  for (const w of work) {
-    for (let t = w.start; t + o.durationMin * 60_000 <= w.end; t += o.stepMin * 60_000) {
-      if (t >= o.notBefore && t <= o.notAfter && fits(t, o.durationMin, o.bufferMin, work, busy)) out.push(t);
+/** Every start time that works for all the services together. */
+export function slots(parts: Part[], people: Person[], o: SlotOptions): { start: number; placed: Placed[] }[] {
+  const first = parts[0];
+  if (!first) return [];
+  const starts = new Set<number>();
+  for (const w of people) {
+    if (!w.offers.has(first.serviceId) || (first.staffId && first.staffId !== w.staffId)) continue;
+    for (const s of w.work) {
+      for (let t = s.start; t + first.durationMin * 60_000 <= s.end; t += o.stepMin * 60_000) {
+        if (t >= o.notBefore && t <= o.notAfter) starts.add(t);
+      }
     }
   }
-  return out;
+  return [...starts].sort((a, b) => a - b).flatMap((start) => {
+    const placed = place(start, parts, people);
+    return placed ? [{ start, placed }] : [];
+  });
 }
