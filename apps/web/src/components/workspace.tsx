@@ -1,5 +1,5 @@
 'use client';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import { createContext, useContext, useEffect, type ReactNode } from 'react';
@@ -7,11 +7,12 @@ import type { Permission } from '@salon/contracts';
 import type { Key } from '@salon/i18n';
 import { api, ApiError } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
+import { useLive } from '@/lib/live';
 import type { Workspace } from '@/lib/types';
 import { useMe } from './account';
 import { BRAND, Button, cx, LanguageSwitch, Loading, Problem, useAction } from './ui';
 
-const Ctx = createContext<Workspace | null>(null);
+const Ctx = createContext<(Workspace & { live: boolean }) | null>(null);
 /** The current workspace. `can` only decides what to show; the API makes the real decision. */
 export function useWorkspace() {
   const ws = useContext(Ctx);
@@ -23,9 +24,11 @@ const NAV: { path: string; label: Key; any: Permission[] }[] = [
   { path: '', label: 'nav.overview', any: ['appointments.read'] },
   { path: '/calendar', label: 'nav.calendar', any: ['appointments.read'] },
   { path: '/calendar', label: 'nav.mySchedule', any: ['appointments.own'] },
+  { path: '/queue', label: 'nav.queue', any: ['appointments.read', 'appointments.own'] },
   { path: '/customers', label: 'nav.customers', any: ['customers.read'] },
   { path: '/services', label: 'nav.services', any: ['catalog.write'] },
   { path: '/staff', label: 'nav.staff', any: ['staff.write'] },
+  { path: '/commission', label: 'nav.commission', any: ['commission.manage', 'commission.own'] },
   { path: '/settings', label: 'nav.settings', any: ['settings.write'] },
 ];
 
@@ -35,6 +38,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { t, dateLong } = useI18n();
   const me = useMe();
+  const qc = useQueryClient();
   const q = useQuery({ queryKey: ['ws', id], queryFn: () => api<Workspace>(`/w/${id}`), refetchInterval: 60_000 });
   const ws = q.data;
 
@@ -42,6 +46,8 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     if (q.error instanceof ApiError && q.error.status === 401) router.replace('/login');
     if (ws?.access.state === 'draft') router.replace('/onboarding');
   }, [q.error, ws, router]);
+
+  const live = useLive(ws?.access.state === 'trialing' ? `/w/${id}/live` : null, () => qc.invalidateQueries({ predicate: (x) => (x.queryKey[0] === 'appts' || x.queryKey[0] === 'queue') && x.queryKey[1] === id }));
 
   const items = !ws ? [] : NAV.filter((n) => n.any.some((p) => ws.permissions.includes(p)) && !(n.label === 'nav.mySchedule' && ws.permissions.includes('appointments.read')));
   const root = `/app/${id}`;
@@ -58,7 +64,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <Ctx.Provider value={ws}>
+    <Ctx.Provider value={{ ...ws, live }}>
       <div className="lg:grid lg:grid-cols-[15rem_1fr]">
         <header className="border-b border-rule bg-sheet lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:border-b-0 lg:border-e">
           <div className="flex items-center justify-between gap-3 px-5 pt-4 lg:block lg:pt-6">
@@ -84,7 +90,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           </div>
         </header>
         <div className="min-w-0">
-          {ws.access.state === 'trialing' && ws.role === 'OWNER' && (
+          {ws.access.state === 'trialing' && ws.role === 'OWNER' && new Date(ws.access.trial!.expiresAt).getTime() - Date.now() < 30 * 86_400_000 && (
             <p className="border-b border-rule bg-lilac px-5 py-2 text-indigo-deep lg:px-8">{t('trial.left', { date: `${dateLong(ws.access.trial!.expiresAt, ws.business.timezone)}` })}</p>
           )}
           <main id="main" className="mx-auto max-w-7xl px-5 py-7 lg:px-8">{blocked ? <Blocked ws={ws} /> : children}</main>

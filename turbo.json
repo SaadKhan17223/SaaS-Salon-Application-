@@ -1,6 +1,6 @@
 {
   "$schema": "https://turbo.build/schema.json",
-  "globalPassThroughEnv": ["DATABASE_URL", "APP_SECRET", "WEB_ORIGIN", "API_URL", "MAIL_DRIVER", "SMTP_URL", "MAIL_FROM", "PORT", "NEXT_PUBLIC_BRAND_NAME", "TRUST_PROXY_HOPS"],
+  "globalPassThroughEnv": ["DATABASE_URL", "APP_SECRET", "WEB_ORIGIN", "API_URL", "MAIL_DRIVER", "SMTP_URL", "MAIL_FROM", "PORT", "DEMO_MODE", "NEXT_PUBLIC_DEMO_MODE", "DATABASE_URL_UNPOOLED", "NEXT_PUBLIC_BRAND_NAME", "TRUST_PROXY_HOPS"],
   "tasks": {
     "build": { "dependsOn": ["^build"], "outputs": ["dist/**", ".next/**", "!.next/cache/**"] },
     "typecheck": { "dependsOn": ["^build"] },

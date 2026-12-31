@@ -19,7 +19,13 @@ import { BookingLinks, Clock, Mailer } from './common/support';
 import { CustomersController } from './crm/customers';
 import { IdentityController, IdentityService } from './identity/identity';
 import { PublicController } from './public/public.controller';
+import { DemoController } from './demo/demo.controller';
+import { Live } from './queue/live';
+import { PublicQueueController, QueueController } from './queue/queue.controller';
+import { QueueService } from './queue/queue.service';
 import { Scheduler } from './scheduling/scheduler';
+import { CommissionService } from './workforce/commission.service';
+import { WorkforceController } from './workforce/workforce.controller';
 import { Entitlements } from './tenancy/entitlements';
 import { BusinessesController, TenancyService, WorkspaceController } from './tenancy/tenancy';
 
@@ -46,6 +52,10 @@ class HealthController {
     AppointmentsController,
     CustomersController,
     PublicController,
+    QueueController,
+    PublicQueueController,
+    WorkforceController,
+    DemoController,
   ],
   providers: [
     Db,
@@ -57,6 +67,9 @@ class HealthController {
     IdentityService,
     TenancyService,
     AppointmentsService,
+    CommissionService,
+    QueueService,
+    Live,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: ErrorFilter },
@@ -76,7 +89,7 @@ export function configure(app: INestApplication): void {
     const started = performance.now();
     res.on('finish', () => {
       // Booking links are credentials, so they stay out of the logs.
-      const path = req.path.replace(/(\/public\/bookings\/)[^/]+/, '$1:token');
+      const path = req.path.replace(/(\/public\/(?:bookings|queue)\/)[^/]+/, '$1:token');
       http.log({ requestId: req.requestId, method: req.method, path, status: res.statusCode, ms: Math.round(performance.now() - started) });
     });
     next();

@@ -22,6 +22,14 @@ Read `docs/SPEC.md` for requirements and `docs/STATUS.md` for what exists. Do no
 - `trials` and other history tables reject updates in the database. An extension is a new `trial_adjustments` row.
 - Keep SaaS billing tables separate from salon customer payments.
 
+## Queue and commission
+- A queue entry becomes an appointment when started. Staff time and commission always come from the appointment.
+- Live messages never carry data. Add a `notify_salon` trigger to a table whose changes should refresh screens.
+- `commission_entries` is append-only. Correct it with an `ADJUSTMENT` row and a reason.
+
+## Deployment
+- `vercel.json` runs the web app and API as two services in one project. `MIGRATE_ON_DEPLOY=1` and `DEMO_MODE=1` are for the preview, never for real customers.
+
 ## Money and text
 - Integer minor units plus currency code. Parse and format with `parseMoney` and `formatMoney`.
 - All interface text lives in `packages/i18n`, in both languages. Errors are keyed `error.<API code>`.

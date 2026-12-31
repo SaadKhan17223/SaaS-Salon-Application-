@@ -17,6 +17,15 @@ export function useFragment(): string | null {
   return v;
 }
 
+/** Only on preview sites: opens the demo salon without an account. */
+export function DemoButton({ look = 'quiet' }: { look?: 'quiet' | 'primary' }) {
+  const { t } = useI18n();
+  const router = useRouter();
+  const a = useAction(async () => { await api('/demo/session', { body: {} }); router.push('/app'); });
+  if (process.env.NEXT_PUBLIC_DEMO_MODE !== '1') return null;
+  return <div className="grid gap-2"><Button look={look} busy={a.busy} onClick={() => a.run()} className="justify-self-start">{t('demo.open')}</Button><p className="text-soft">{t('demo.body')}</p><Problem error={a.error} /></div>;
+}
+
 export function LoginForm() {
   const { t } = useI18n();
   const router = useRouter();
@@ -35,6 +44,7 @@ export function LoginForm() {
           <Link href="/forgot" className="text-indigo underline">{t('auth.forgot')}</Link>
           <span>{t('auth.login.none')} <Link href="/signup" className="text-indigo underline">{t('auth.signup.submit')}</Link></span>
         </p>
+        <DemoButton />
       </form>
     </Focused>
   );

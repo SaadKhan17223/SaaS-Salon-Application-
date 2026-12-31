@@ -16,7 +16,7 @@ export type ChosenPart = Part & { service: Service };
 @Injectable()
 export class Scheduler {
   /** Everyone who offers any of the services, with their working time and bookings for one local date, least busy first. */
-  private async people(tx: Tx, businessId: string, parts: Part[], date: string, ignoreAppointmentId?: string): Promise<Person[]> {
+  async people(tx: Tx, businessId: string, parts: Pick<Part, 'serviceId'>[], date: string, ignoreAppointmentId?: string): Promise<Person[]> {
     const staff = await tx.staffProfile.findMany({
       where: { businessId, active: true, services: { some: { serviceId: { in: parts.map((p) => p.serviceId) } } } },
       include: {

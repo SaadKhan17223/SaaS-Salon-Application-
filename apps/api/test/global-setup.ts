@@ -12,4 +12,6 @@ export default function setup() {
   process.env.APP_SECRET = 'test-secret-test-secret-test-secret-0000';
   process.env.WEB_ORIGIN = 'http://localhost:3000';
   process.env.TRUST_PROXY_HOPS = '1';
+  delete process.env.DEMO_MODE;
+  delete process.env.DATABASE_URL_UNPOOLED;
 }

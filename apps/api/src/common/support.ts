@@ -16,6 +16,9 @@ export class Clock {
   }
 }
 
+/** A link made for one purpose never opens another. */
+type LinkKind = 'booking' | 'queue';
+
 /**
  * Guests manage a booking through a signed link instead of an account. The token is derived,
  * so a retried booking request returns the same link and nothing secret is stored.
@@ -28,17 +31,17 @@ export class BookingLinks {
     if (s.length < 32) throw new Error('APP_SECRET must be set to at least 32 characters');
     this.secret = s;
   }
-  private sign(id: string) {
-    return createHmac('sha256', this.secret).update(`booking:${id}`).digest('base64url');
+  private sign(id: string, kind: LinkKind) {
+    return createHmac('sha256', this.secret).update(`${kind}:${id}`).digest('base64url');
   }
-  create(businessId: string, appointmentId: string): string {
+  create(businessId: string, appointmentId: string, kind: LinkKind = 'booking'): string {
     const id = `${businessId}.${appointmentId}`;
-    return `${id}.${this.sign(id)}`;
+    return `${id}.${this.sign(id, kind)}`;
   }
-  verify(token: string): { businessId: string; appointmentId: string } | null {
+  verify(token: string, kind: LinkKind = 'booking'): { businessId: string; appointmentId: string } | null {
     const [businessId, appointmentId, sig] = token.split('.');
     if (!businessId || !appointmentId || !sig) return null;
-    const good = Buffer.from(this.sign(`${businessId}.${appointmentId}`));
+    const good = Buffer.from(this.sign(`${businessId}.${appointmentId}`, kind));
     const given = Buffer.from(sig);
     return good.length === given.length && timingSafeEqual(good, given) ? { businessId, appointmentId } : null;
   }
@@ -56,7 +59,7 @@ export class Mailer {
   private readonly log = new Logger('Mail');
   private readonly smtp = process.env.MAIL_DRIVER === 'smtp' ? createTransport(process.env.SMTP_URL) : null;
   constructor() {
-    if (!this.smtp && process.env.NODE_ENV === 'production') throw new Error('MAIL_DRIVER=smtp is required in production');
+    if (!this.smtp && process.env.NODE_ENV === 'production' && process.env.DEMO_MODE !== '1') throw new Error('MAIL_DRIVER=smtp is required in production');
   }
   async send(mail: Mail): Promise<void> {
     if (this.smtp) await this.smtp.sendMail({ from: process.env.MAIL_FROM, ...mail });

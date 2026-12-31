@@ -105,27 +105,31 @@ model UserToken {
 // ---------- Tenancy ----------
 
 model Business {
-  id              String         @id @default(uuid()) @db.Uuid
-  slug            String         @unique
-  name            String
-  type            BusinessType
-  country         String
-  timezone        String
-  currency        String
-  locale          String         @default("en")
-  phone           String
-  status          BusinessStatus @default(DRAFT)
-  activatedAt     DateTime?      @map("activated_at") @db.Timestamptz(3)
-  autoConfirm     Boolean        @default(true) @map("auto_confirm")
-  slotStepMin     Int            @default(15) @map("slot_step_min")
-  minLeadMin      Int            @default(60) @map("min_lead_min")
-  maxAdvanceDays  Int            @default(60) @map("max_advance_days")
-  cancelWindowMin Int            @default(120) @map("cancel_window_min")
-  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  memberships     Membership[]
-  invitations     Invitation[]
-  branches        Branch[]
-  trial           Trial?
+  id                String          @id @default(uuid()) @db.Uuid
+  slug              String          @unique
+  name              String
+  type              BusinessType
+  country           String
+  timezone          String
+  currency          String
+  locale            String          @default("en")
+  phone             String
+  status            BusinessStatus  @default(DRAFT)
+  activatedAt       DateTime?       @map("activated_at") @db.Timestamptz(3)
+  autoConfirm       Boolean         @default(true) @map("auto_confirm")
+  slotStepMin       Int             @default(15) @map("slot_step_min")
+  minLeadMin        Int             @default(60) @map("min_lead_min")
+  maxAdvanceDays    Int             @default(60) @map("max_advance_days")
+  cancelWindowMin   Int             @default(120) @map("cancel_window_min")
+  /// What percentage commission is worked out on. Discounts arrive with payments in phase 6.
+  commissionBasis   CommissionBasis @default(BEFORE_DISCOUNT) @map("commission_basis")
+  /// Take back commission in proportion to a refund. Refunds arrive in phase 6.
+  commissionRefunds Boolean         @default(true) @map("commission_refunds")
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  memberships       Membership[]
+  invitations       Invitation[]
+  branches          Branch[]
+  trial             Trial?
 
   @@map("businesses")
 }
@@ -195,6 +199,7 @@ model TrialAdjustment {
 }
 
 model Branch {
+  queue        QueueEntry[]
   id           String         @id @default(uuid()) @db.Uuid
   businessId   String         @map("business_id") @db.Uuid
   name         String
@@ -257,44 +262,49 @@ model ServiceCategory {
 }
 
 model Service {
-  id           String               @id @default(uuid()) @db.Uuid
-  businessId   String               @map("business_id") @db.Uuid
-  categoryId   String?              @map("category_id") @db.Uuid
-  name         String
-  nameUr       String?              @map("name_ur")
-  description  String?
-  durationMin  Int                  @map("duration_min")
-  bufferMin    Int                  @default(0) @map("buffer_min")
-  priceMinor   Int                  @map("price_minor")
-  currency     String
-  visible      Boolean              @default(true)
-  active       Boolean              @default(true)
-  createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
-  category     ServiceCategory?     @relation(fields: [businessId, categoryId], references: [businessId, id], onDelete: Restrict)
-  staff        StaffService[]
-  appointments AppointmentService[]
+  commissionRules CommissionRule[]
+  id              String               @id @default(uuid()) @db.Uuid
+  businessId      String               @map("business_id") @db.Uuid
+  categoryId      String?              @map("category_id") @db.Uuid
+  name            String
+  nameUr          String?              @map("name_ur")
+  description     String?
+  durationMin     Int                  @map("duration_min")
+  bufferMin       Int                  @default(0) @map("buffer_min")
+  priceMinor      Int                  @map("price_minor")
+  currency        String
+  visible         Boolean              @default(true)
+  active          Boolean              @default(true)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  category        ServiceCategory?     @relation(fields: [businessId, categoryId], references: [businessId, id], onDelete: Restrict)
+  staff           StaffService[]
+  appointments    AppointmentService[]
 
   @@unique([businessId, id])
   @@map("services")
 }
 
 model StaffProfile {
-  id           String               @id @default(uuid()) @db.Uuid
-  businessId   String               @map("business_id") @db.Uuid
-  branchId     String               @map("branch_id") @db.Uuid
-  membershipId String?              @map("membership_id") @db.Uuid
-  name         String
-  title        String?
-  active       Boolean              @default(true)
-  createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
-  branch       Branch               @relation(fields: [businessId, branchId], references: [businessId, id])
-  membership   Membership?          @relation(fields: [businessId, membershipId], references: [businessId, id], onDelete: Restrict)
-  services     StaffService[]
-  shifts       StaffShift[]
-  breaks       StaffBreak[]
-  leaves       StaffLeave[]
-  appointments AppointmentService[]
-  invitations  Invitation[]
+  queue           QueueEntry[]
+  attendance      StaffAttendance[]
+  commissionRules CommissionRule[]
+  commission      CommissionEntry[]
+  id              String               @id @default(uuid()) @db.Uuid
+  businessId      String               @map("business_id") @db.Uuid
+  branchId        String               @map("branch_id") @db.Uuid
+  membershipId    String?              @map("membership_id") @db.Uuid
+  name            String
+  title           String?
+  active          Boolean              @default(true)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  branch          Branch               @relation(fields: [businessId, branchId], references: [businessId, id])
+  membership      Membership?          @relation(fields: [businessId, membershipId], references: [businessId, id], onDelete: Restrict)
+  services        StaffService[]
+  shifts          StaffShift[]
+  breaks          StaffBreak[]
+  leaves          StaffLeave[]
+  appointments    AppointmentService[]
+  invitations     Invitation[]
 
   @@unique([businessId, id])
   @@unique([businessId, membershipId])
@@ -355,6 +365,7 @@ model StaffLeave {
 // ---------- CRM ----------
 
 model Customer {
+  queue        QueueEntry[]
   id           String            @id @default(uuid()) @db.Uuid
   businessId   String            @map("business_id") @db.Uuid
   name         String
@@ -403,6 +414,7 @@ model CustomerConsent {
 // ---------- Appointments ----------
 
 model Appointment {
+  queueEntry      QueueEntry?
   id              String               @id @default(uuid()) @db.Uuid
   businessId      String               @map("business_id") @db.Uuid
   branchId        String               @map("branch_id") @db.Uuid
@@ -435,26 +447,27 @@ model Appointment {
 
 /// One service within an appointment, done back to back in position order.
 model AppointmentService {
-  id            String       @id @default(uuid()) @db.Uuid
-  businessId    String       @map("business_id") @db.Uuid
-  appointmentId String       @map("appointment_id") @db.Uuid
+  commission    CommissionEntry[]
+  id            String            @id @default(uuid()) @db.Uuid
+  businessId    String            @map("business_id") @db.Uuid
+  appointmentId String            @map("appointment_id") @db.Uuid
   position      Int
-  serviceId     String       @map("service_id") @db.Uuid
-  staffId       String       @map("staff_id") @db.Uuid
-  startsAt      DateTime     @map("starts_at") @db.Timestamptz(3)
-  endsAt        DateTime     @map("ends_at") @db.Timestamptz(3)
+  serviceId     String            @map("service_id") @db.Uuid
+  staffId       String            @map("staff_id") @db.Uuid
+  startsAt      DateTime          @map("starts_at") @db.Timestamptz(3)
+  endsAt        DateTime          @map("ends_at") @db.Timestamptz(3)
   /// endsAt plus clean-up time. The no-overlap constraint covers [startsAt, blockedUntil).
-  blockedUntil  DateTime     @map("blocked_until") @db.Timestamptz(3)
+  blockedUntil  DateTime          @map("blocked_until") @db.Timestamptz(3)
   /// Clean-up minutes when booked, kept so a move does not depend on later catalogue edits.
-  bufferMin     Int          @map("buffer_min")
+  bufferMin     Int               @map("buffer_min")
   /// Holds the staff member's time. Kept in step with the appointment's status by a trigger.
-  active        Boolean      @default(true)
+  active        Boolean           @default(true)
   // Snapshots: later catalogue edits must not change history.
-  serviceName   String       @map("service_name")
-  priceMinor    Int          @map("price_minor")
-  appointment   Appointment  @relation(fields: [businessId, appointmentId], references: [businessId, id])
-  staff         StaffProfile @relation(fields: [businessId, staffId], references: [businessId, id])
-  service       Service      @relation(fields: [businessId, serviceId], references: [businessId, id])
+  serviceName   String            @map("service_name")
+  priceMinor    Int               @map("price_minor")
+  appointment   Appointment       @relation(fields: [businessId, appointmentId], references: [businessId, id])
+  staff         StaffProfile      @relation(fields: [businessId, staffId], references: [businessId, id])
+  service       Service           @relation(fields: [businessId, serviceId], references: [businessId, id])
 
   @@unique([appointmentId, position])
   @@unique([businessId, id])
@@ -501,4 +514,133 @@ model AuditLog {
 
   @@index([businessId, createdAt])
   @@map("audit_logs")
+}
+
+enum QueueStatus {
+  WAITING
+  PAUSED
+  IN_SERVICE
+  COMPLETED
+  REMOVED
+}
+
+enum CommissionKind {
+  PERCENT
+  FIXED
+}
+
+enum CommissionBasis {
+  BEFORE_DISCOUNT
+  AFTER_DISCOUNT
+}
+
+enum CommissionEntryType {
+  EARNED
+  ADJUSTMENT
+}
+
+// ---------- Queue ----------
+
+/// A walk-in waiting for service. Starting it creates the appointment that holds the staff member's time.
+model QueueEntry {
+  id            String        @id @default(uuid()) @db.Uuid
+  businessId    String        @map("business_id") @db.Uuid
+  branchId      String        @map("branch_id") @db.Uuid
+  /// The branch's local business date. The visible number restarts each day; the id never changes.
+  date          DateTime      @db.Date
+  number        Int
+  position      Int
+  status        QueueStatus   @default(WAITING)
+  customerId    String        @map("customer_id") @db.Uuid
+  /// Requested or assigned person; null means anyone.
+  staffId       String?       @map("staff_id") @db.Uuid
+  serviceIds    String[]      @map("service_ids") @db.Uuid
+  notes         String?
+  appointmentId String?       @unique @map("appointment_id") @db.Uuid
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  branch        Branch        @relation(fields: [businessId, branchId], references: [businessId, id])
+  customer      Customer      @relation(fields: [businessId, customerId], references: [businessId, id])
+  staff         StaffProfile? @relation(fields: [businessId, staffId], references: [businessId, id], onDelete: Restrict)
+  appointment   Appointment?  @relation(fields: [businessId, appointmentId], references: [businessId, id], onDelete: Restrict)
+  events        QueueEvent[]
+
+  @@unique([businessId, id])
+  @@unique([businessId, appointmentId])
+  @@unique([branchId, date, number])
+  @@index([businessId, date, status])
+  @@map("queue_entries")
+}
+
+/// Append-only.
+model QueueEvent {
+  id         String     @id @default(uuid()) @db.Uuid
+  businessId String     @map("business_id") @db.Uuid
+  entryId    String     @map("entry_id") @db.Uuid
+  type       String
+  reason     String?
+  actorId    String?    @map("actor_id") @db.Uuid
+  actorName  String?    @map("actor_name")
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  entry      QueueEntry @relation(fields: [businessId, entryId], references: [businessId, id])
+
+  @@index([businessId, entryId])
+  @@map("queue_events")
+}
+
+// ---------- Workforce ----------
+
+model StaffAttendance {
+  id         String       @id @default(uuid()) @db.Uuid
+  businessId String       @map("business_id") @db.Uuid
+  staffId    String       @map("staff_id") @db.Uuid
+  clockIn    DateTime     @map("clock_in") @db.Timestamptz(3)
+  clockOut   DateTime?    @map("clock_out") @db.Timestamptz(3)
+  staff      StaffProfile @relation(fields: [businessId, staffId], references: [businessId, id])
+
+  @@index([businessId, clockIn])
+  @@map("staff_attendance")
+}
+
+/// serviceId and staffId set: override for that pair. Only staffId: that person's default. Neither: the salon default.
+model CommissionRule {
+  id         String         @id @default(uuid()) @db.Uuid
+  businessId String         @map("business_id") @db.Uuid
+  staffId    String?        @map("staff_id") @db.Uuid
+  serviceId  String?        @map("service_id") @db.Uuid
+  kind       CommissionKind
+  /// PERCENT: hundredths of a percent (4000 = 40%). FIXED: minor units.
+  value      Int
+  staff      StaffProfile?  @relation(fields: [businessId, staffId], references: [businessId, id], onDelete: Restrict)
+  service    Service?       @relation(fields: [businessId, serviceId], references: [businessId, id], onDelete: Restrict)
+
+  /// In the database this is NULLS NOT DISTINCT, so there is one default per level.
+  @@unique([businessId, staffId, serviceId], map: "commission_rules_one_per_level")
+  @@index([businessId])
+  @@map("commission_rules")
+}
+
+/// Append-only. One EARNED row per service done; every correction is a new ADJUSTMENT row.
+model CommissionEntry {
+  id                   String              @id @default(uuid()) @db.Uuid
+  businessId           String              @map("business_id") @db.Uuid
+  staffId              String              @map("staff_id") @db.Uuid
+  appointmentServiceId String?             @map("appointment_service_id") @db.Uuid
+  type                 CommissionEntryType
+  amountMinor          Int                 @map("amount_minor")
+  currency             String
+  // How it was worked out, kept so later rule changes do not alter history.
+  basis                CommissionBasis?
+  basisMinor           Int?                @map("basis_minor")
+  ruleKind             CommissionKind?     @map("rule_kind")
+  ruleValue            Int?                @map("rule_value")
+  ruleLevel            String?             @map("rule_level")
+  reason               String?
+  actorId              String?             @map("actor_id") @db.Uuid
+  createdAt            DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  staff                StaffProfile        @relation(fields: [businessId, staffId], references: [businessId, id])
+  service              AppointmentService? @relation(fields: [businessId, appointmentServiceId], references: [businessId, id], onDelete: Restrict)
+
+  @@index([businessId, createdAt])
+  @@index([businessId, staffId])
+  @@map("commission_entries")
 }

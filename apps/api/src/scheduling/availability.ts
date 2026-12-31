@@ -181,3 +181,25 @@ export function slots(parts: Part[], people: Person[], o: SlotOptions): { start:
     return placed ? [{ start, placed }] : [];
   });
 }
+
+/**
+ * Estimated start for each waiting visit, in queue order, assuming services take their usual time.
+ * Each estimate takes up the time of whoever would do it, so later visits wait behind earlier ones.
+ * Null means it does not fit today. Always an estimate, never a promise.
+ */
+export function estimateQueue(now: number, visits: Part[][], people: Person[]): (number | null)[] {
+  // Someone still busy past their planned end will not be free this very minute.
+  const soon = now + 5 * 60_000;
+  const crew = people.map((p) => ({ ...p, busy: p.busy.map((b) => ({ ...b })) }));
+  return visits.map((parts) => {
+    const starts = new Set<number>([now]);
+    for (const p of crew) for (const t of [...p.work.map((w) => w.start), ...p.work.map((w) => w.end), ...p.busy.map((b) => b.end)]) if (t > now) starts.add(t);
+    for (const at of [...starts].sort((a, b) => a - b)) {
+      const placed = place(at, parts, crew);
+      if (!placed) continue;
+      for (const x of placed) crew.find((p) => p.staffId === x.staffId)!.busy.push({ start: x.start, end: Math.max(x.blocked, soon) });
+      return at;
+    }
+    return null;
+  });
+}

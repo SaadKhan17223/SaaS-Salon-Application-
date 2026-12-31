@@ -1,6 +1,5 @@
 import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { DateTime } from 'luxon';
 import type { z } from 'zod';
 import { AvailabilityQuery, CreateAppointmentInput, ListAppointmentsQuery, MoveAvailabilityQuery, RescheduleInput, StatusInput, WalkInInput } from '@salon/contracts';
 import { Db, type Tx } from '../common/db';
@@ -8,6 +7,7 @@ import { AppError, notFound } from '../common/errors';
 import { WorkspaceGuard } from '../common/guards';
 import { Can, Doc, IdPipe, Ws, zod, type Workspace } from '../common/http';
 import { Clock } from '../common/support';
+import { dayRange, localDate } from '../common/time';
 import { Scheduler } from '../scheduling/scheduler';
 import { AppointmentsService, type Actor } from './appointments.service';
 
@@ -36,18 +36,10 @@ export class AppointmentsController {
     } as const;
   }
 
-  private range(ws: Workspace, from: string, to: string) {
-    const zone = ws.business.timezone;
-    return {
-      gte: DateTime.fromISO(from, { zone }).startOf('day').toJSDate(),
-      lt: DateTime.fromISO(to, { zone }).plus({ days: 1 }).startOf('day').toJSDate(),
-    };
-  }
-
   @Get('overview') @Can('appointments.read') @Doc("Today's numbers and next appointments")
   overview(@Ws() ws: Workspace) {
-    const today = DateTime.fromJSDate(this.clock.now(), { zone: ws.business.timezone }).toISODate()!;
-    const startsAt = this.range(ws, today, today);
+    const today = localDate(this.clock.now(), ws.business.timezone);
+    const startsAt = dayRange(ws.business.timezone, today, today);
     const { where, include, omit } = this.scope(ws);
     return this.db.tenant(ws.businessId, async (tx) => {
       const groups = await tx.appointment.groupBy({ by: ['status'], where: { ...where, startsAt }, _count: true, _sum: { priceMinor: true } });
@@ -85,13 +77,11 @@ export class AppointmentsController {
 
   @Get('appointments') @Can('appointments.read', 'appointments.own') @Doc('Appointments between two local dates')
   list(@Ws() ws: Workspace, @Query(zod(ListAppointmentsQuery)) q: z.output<typeof ListAppointmentsQuery>) {
-    const days = DateTime.fromISO(q.to).diff(DateTime.fromISO(q.from), 'days').days;
-    if (days < 0 || days > 31) throw new AppError(400, 'RANGE_INVALID', { maxDays: 31 });
     const { where, include, omit } = this.scope(ws);
     return this.db.tenant(ws.businessId, (tx) =>
       tx.appointment.findMany({
         // AND, so a staffId filter can narrow a staff member's scope but never widen it.
-        where: { AND: [where, { startsAt: this.range(ws, q.from, q.to), status: q.status, ...(q.staffId ? { services: { some: { staffId: q.staffId } } } : {}) }] },
+        where: { AND: [where, { startsAt: dayRange(ws.business.timezone, q.from, q.to, 31), status: q.status, ...(q.staffId ? { services: { some: { staffId: q.staffId } } } : {}) }] },
         include,
         omit,
         orderBy: { startsAt: 'asc' },

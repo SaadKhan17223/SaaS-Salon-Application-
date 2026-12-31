@@ -5,6 +5,7 @@ import { Prisma, type ActorKind, type Appointment, type AppointmentService, type
 import { Db, type Tx } from '../common/db';
 import { AppError, isOverlap, notFound } from '../common/errors';
 import { Clock, sha256 } from '../common/support';
+import { CommissionService } from '../workforce/commission.service';
 import type { Part, Placed } from '../scheduling/availability';
 import { Scheduler } from '../scheduling/scheduler';
 
@@ -22,6 +23,8 @@ export interface BookRequest {
   actor: Actor;
   /** Resolved inside the booking transaction, so a failed booking leaves no stray customer. */
   customer: (tx: Tx) => Promise<string>;
+  /** Runs in the same transaction once the appointment exists. */
+  then?: (tx: Tx, appointment: Appointment) => Promise<void>;
   idempotency?: { key: string; body: unknown };
 }
 
@@ -41,6 +44,7 @@ export class AppointmentsService {
     private readonly db: Db,
     private readonly clock: Clock,
     private readonly scheduler: Scheduler,
+    private readonly commission: CommissionService,
   ) {}
 
   /**
@@ -92,6 +96,7 @@ export class AppointmentsService {
             })),
           });
           await this.event(tx, appt, 'created', req.actor, { to: appt.status });
+          await req.then?.(tx, appt);
           return appt;
         });
       } catch (e) {
@@ -106,12 +111,16 @@ export class AppointmentsService {
     return a;
   }
 
-  async setStatus(tx: Tx, a: Appointment, to: AppointmentStatus, actor: Actor, reason?: string | null): Promise<void> {
+  async setStatus(tx: Tx, a: Booked, to: AppointmentStatus, actor: Actor, reason?: string | null): Promise<void> {
     if (!canTransition(a.status, to)) throw new AppError(409, 'STATUS_NOT_ALLOWED', { from: a.status, to });
     // The status in the filter makes this safe when two people act at once.
     const r = await tx.appointment.updateMany({ where: { id: a.id, businessId: a.businessId, status: a.status }, data: { status: to } });
     if (!r.count) throw new AppError(409, 'CHANGED_ELSEWHERE');
     await this.event(tx, a, 'status', actor, { from: a.status, to, reason });
+    if (to === 'COMPLETED') await this.commission.earn(tx, a);
+    if (to === 'COMPLETED' || to === 'CANCELLED') {
+      await tx.queueEntry.updateMany({ where: { businessId: a.businessId, appointmentId: a.id }, data: { status: to === 'COMPLETED' ? 'COMPLETED' : 'REMOVED' } });
+    }
   }
 
   /** The booked services as they were sold, so catalogue edits do not change how long a move needs. */

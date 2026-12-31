@@ -102,7 +102,35 @@ test('owner opens a salon, a customer books, reception completes it', async ({ p
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Hina' }).getByRole('button')).toHaveCount(4);
 
+  // Live queue: a second screen sees the change without reloading, and the customer follows on a phone.
+  await page.getByRole('link', { name: 'Queue' }).click();
+  const second = await page.context().newPage();
+  await second.goto(page.url());
+  await expect(second.getByText('Live', { exact: true })).toBeVisible();
+  const reply = page.waitForResponse((r) => r.url().endsWith('/queue') && r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Add to queue' }).click();
+  await dialog.getByRole('searchbox').fill('0333 765');
+  await dialog.getByRole('button', { name: /Sara Malik/ }).click();
+  await dialog.getByLabel('Service').selectOption({ index: 1 });
+  await dialog.getByRole('button', { name: 'Add to queue' }).click();
+  const { token } = (await (await reply).json()) as { token: string };
+  await expect(second.getByText('Sara Malik')).toBeVisible({ timeout: 5000 });
+  await phone.goto(`/queue#${token}`);
+  await expect(phone.getByText('You are next')).toBeVisible();
+  await page.getByRole('combobox', { name: 'More, 1' }).selectOption('remove');
+  await dialog.getByLabel('Reason').fill('Could not wait');
+  await dialog.getByRole('button', { name: 'Remove' }).click();
+  await expect(phone.getByText('You are no longer in the queue.')).toBeVisible({ timeout: 5000 });
+  await second.close();
+
+  // Commission rule.
+  await page.getByRole('link', { name: 'Commission' }).click();
+  await page.getByLabel('Percent', { exact: true }).fill('40');
+  await page.getByRole('button', { name: 'Save rule' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Everyone' })).toContainText('40%');
+
   // Same screens in Urdu.
+  await page.getByRole('link', { name: 'Calendar' }).click();
   await page.getByRole('button', { name: 'اردو' }).filter({ visible: true }).click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('کیلنڈر');
@@ -126,9 +154,11 @@ for (const [lang, dir] of [['en', 'ltr'], ['ur', 'rtl']] as const) {
       await page.locator('form button[type=submit]').click();
       await page.waitForURL(/\/app\/[0-9a-f-]{36}/);
       const root = page.url();
-      for (const path of ['', '/calendar', '/customers', '/services', '/staff', '/settings']) {
-        await page.goto(root + path, { waitUntil: 'networkidle' });
+      for (const path of ['', '/calendar', '/queue', '/customers', '/services', '/staff', '/commission', '/settings']) {
+        // The live connection stays open, so the network never goes idle here.
+        await page.goto(root + path);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        await page.waitForTimeout(700);
         await noSidewaysScroll(page);
         if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${lang}-${width}${path.replace('/', '-') || '-overview'}.png`, fullPage: true });
       }

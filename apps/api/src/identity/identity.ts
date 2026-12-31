@@ -57,6 +57,20 @@ export class IdentityService {
     return { token, expiresAt };
   }
 
+  /** Browsers get an HTTP-only cookie. Mobile clients send X-Client: mobile and store the token in secure storage. */
+  async signIn(userId: string, req: Request, res: Response) {
+    const { token, expiresAt } = await this.openSession(userId, req);
+    if (req.headers['x-client'] === 'mobile') return { token, expiresAt };
+    res.cookie(SESSION_COOKIE, token, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      expires: expiresAt,
+      path: '/',
+    });
+    return { expiresAt };
+  }
+
   async sendCode(user: { id: string; email: string; locale: string }) {
     const code = String(randomInt(1_000_000)).padStart(6, '0');
     await this.db.$transaction([
@@ -121,30 +135,16 @@ export class IdentityController {
     private readonly clock: Clock,
   ) {}
 
-  /** Browsers get an HTTP-only cookie. Mobile clients send X-Client: mobile and store the token in secure storage. */
-  private async start(userId: string, req: Request, res: Response) {
-    const { token, expiresAt } = await this.identity.openSession(userId, req);
-    if (req.headers['x-client'] === 'mobile') return { token, expiresAt };
-    res.cookie(SESSION_COOKIE, token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-      expires: expiresAt,
-      path: '/',
-    });
-    return { expiresAt };
-  }
-
   @Public() @strict @Post('register') @Doc('Create an account and sign in', RegisterInput)
   async register(@Body(zod(RegisterInput)) input: z.output<typeof RegisterInput>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const user = await this.identity.register(input);
-    return this.start(user.id, req, res);
+    return this.identity.signIn(user.id, req, res);
   }
 
   @Public() @strict @Post('login') @HttpCode(200) @Doc('Sign in', LoginInput)
   async login(@Body(zod(LoginInput)) input: z.output<typeof LoginInput>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const user = await this.identity.login(input);
-    return this.start(user.id, req, res);
+    return this.identity.signIn(user.id, req, res);
   }
 
   @Post('logout') @HttpCode(204) @Doc('Sign out of this device')

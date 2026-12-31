@@ -10,6 +10,9 @@ export const PERMISSIONS = [
   'catalog.write',
   'staff.write',
   'members.manage',
+  'queue.prioritize',
+  'commission.manage',
+  'commission.own',
   'settings.write',
   'subscription.read',
   'data.export',
@@ -24,13 +27,15 @@ export const MANAGER_GRANTABLE: Permission[] = [
   'customers.write',
   'catalog.write',
   'staff.write',
+  'queue.prioritize',
+  'commission.manage',
   'settings.write',
 ];
 
 const BY_ROLE: Record<Exclude<Role, 'MANAGER'>, readonly Permission[]> = {
   OWNER: PERMISSIONS,
-  RECEPTIONIST: ['appointments.read', 'appointments.write', 'customers.read', 'customers.write'],
-  STAFF: ['appointments.own'],
+  RECEPTIONIST: ['appointments.read', 'appointments.write', 'customers.read', 'customers.write', 'queue.prioritize'],
+  STAFF: ['appointments.own', 'commission.own'],
 };
 
 export function permissionsFor(role: Role, granted: readonly string[] = []): Permission[] {

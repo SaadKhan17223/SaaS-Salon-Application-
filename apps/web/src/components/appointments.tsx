@@ -8,6 +8,7 @@ import { api, ApiError } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import type { Appointment, AppointmentDetail, Catalog, Customer, Slot, Staff } from '@/lib/types';
 import { Button, Chevron, cx, Dialog, Input, Loading, Ltr, Names, Notice, Problem, Select, Status, statusTone, str, useAction, values } from './ui';
+import { Attendance } from './commission';
 import { PageHead, useWorkspace } from './workspace';
 
 export const localDate = (d: string | Date, zone: string) => DateTime.fromJSDate(new Date(d), { zone }).toISODate()!;
@@ -68,6 +69,7 @@ export function CalendarPage() {
       <PageHead title={t(all ? 'nav.calendar' : 'nav.mySchedule')}>
         {can('appointments.write') && <><Button look="quiet" onClick={() => setAdding('walkIn')}>{t('appt.walkIn')}</Button><Button onClick={() => setAdding('booking')}>{t('appt.new')}</Button></>}
       </PageHead>
+      {!all && <Attendance />}
       <div className="mb-4 flex flex-wrap items-end gap-x-5 gap-y-3">
         <div className="flex items-center gap-1">
           <Button look="quiet" className="!px-3" aria-label={t('common.previous')} onClick={() => setDay(shift(day, -step))}><Chevron back /></Button>
@@ -94,7 +96,7 @@ export function CalendarPage() {
         <p className="text-soft">{t(all ? 'appt.noStaff' : 'appt.empty')}</p>
       )}
       {open && <AppointmentDialog id={open} onClose={() => setOpen(null)} />}
-      {adding && <NewAppointmentDialog walkIn={adding === 'walkIn'} initialDate={day < today ? today : day} onClose={() => setAdding(null)} />}
+      {adding && <NewAppointmentDialog mode={adding} initialDate={day < today ? today : day} onClose={() => setAdding(null)} />}
     </>
   );
 }
@@ -287,7 +289,8 @@ function MoveForm({ a, onBack, onDone }: { a: Appointment; onBack: () => void; o
 
 // ---------- New appointment ----------
 
-export function NewAppointmentDialog({ onClose, walkIn = false, initialDate }: { onClose: () => void; walkIn?: boolean; initialDate?: string }) {
+export function NewAppointmentDialog({ onClose, mode = 'booking', initialDate }: { onClose: () => void; mode?: 'booking' | 'walkIn' | 'queue'; initialDate?: string }) {
+  const walkIn = mode !== 'booking';
   const { t, locale, duration, money } = useI18n();
   const { base, business } = useWorkspace();
   const refresh = useRefreshAppointments();
@@ -302,7 +305,12 @@ export function NewAppointmentDialog({ onClose, walkIn = false, initialDate }: {
   const staff = useQuery({ queryKey: ['staff', business.id], queryFn: () => api<Staff[]>(`${base}/staff`) });
   const chosen = rows.filter((x) => x.serviceId).map((x) => ({ serviceId: x.serviceId, staffId: x.staffId || null }));
   const param = servicesParam(chosen);
-  const change = (k: number, next: { serviceId: string; staffId: string } | null) => { setRows(rows.flatMap((x, n) => (n === k ? (next ? [next] : []) : [x]))); pick(null); };
+  const oneStaff = mode === 'queue'; // Someone waiting asks for one person, or anyone.
+  const change = (k: number, next: { serviceId: string; staffId: string } | null) => {
+    const changed = rows.flatMap((x, n) => (n === k ? (next ? [next] : []) : [x]));
+    setRows(oneStaff ? changed.map((x) => ({ ...x, staffId: next && next.serviceId === rows[k]?.serviceId ? next.staffId : '' })) : changed);
+    pick(null);
+  };
   const slots = useQuery({
     queryKey: ['appts', business.id, 'slots', param, date],
     enabled: chosen.length > 0 && !walkIn,
@@ -313,7 +321,7 @@ export function NewAppointmentDialog({ onClose, walkIn = false, initialDate }: {
   const go = useAction(async () => {
     const body = { customerId: customer!.id, services: chosen, notes, ...(walkIn ? {} : { startsAt }) };
     try {
-      await api(`${base}/${walkIn ? 'walk-ins' : 'appointments'}`, { body, key: key.current });
+      await api(`${base}/${{ booking: 'appointments', walkIn: 'walk-ins', queue: 'queue' }[mode]}`, { body, key: key.current });
     } catch (e) {
       if (e instanceof ApiError && e.code === 'SLOT_TAKEN') { pick(null); await slots.refetch(); }
       throw e;
@@ -324,9 +332,9 @@ export function NewAppointmentDialog({ onClose, walkIn = false, initialDate }: {
   const offered = catalog.data?.services.filter((s) => s.active && s.staffIds.length) ?? [];
   const total = (of: (s: Catalog['services'][number]) => number) => offered.filter((s) => chosen.some((c) => c.serviceId === s.id)).reduce((n, s) => n + of(s), 0);
   return (
-    <Dialog title={t(walkIn ? 'appt.walkIn' : 'appt.new')} onClose={onClose}>
+    <Dialog title={t(mode === 'queue' ? 'queue.add' : walkIn ? 'appt.walkIn' : 'appt.new')} onClose={onClose}>
       <div className="grid gap-5">
-        {walkIn && <p className="text-soft">{t('appt.walkInHint')}</p>}
+        {mode === 'walkIn' && <p className="text-soft">{t('appt.walkInHint')}</p>}
         <CustomerPicker value={customer} onChange={setCustomer} />
         <div className="grid gap-4">
           {rows.map((x, k) => (
@@ -335,15 +343,15 @@ export function NewAppointmentDialog({ onClose, walkIn = false, initialDate }: {
                 <option value="" disabled />
                 {offered.filter((s) => s.id === x.serviceId || !chosen.some((c) => c.serviceId === s.id)).map((s) => <option key={s.id} value={s.id}>{(locale === 'ur' && s.nameUr) || s.name}, {duration(s.durationMin)}, {money(s.priceMinor, s.currency)}</option>)}
               </Select>
-              <Select label={t('appt.staff')} value={x.staffId} onChange={(e) => change(k, { ...x, staffId: e.target.value })}>
+              {(!oneStaff || k === 0) && <Select label={t('appt.staff')} value={x.staffId} onChange={(e) => change(k, { ...x, staffId: e.target.value })}>
                 <option value="">{t('common.any')}</option>
-                {staff.data?.filter((s) => s.active && (!x.serviceId || s.serviceIds.includes(x.serviceId))).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </Select>
+                {staff.data?.filter((s) => s.active && (oneStaff ? chosen.every((c) => s.serviceIds.includes(c.serviceId)) : !x.serviceId || s.serviceIds.includes(x.serviceId))).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </Select>}
               {rows.length > 1 && <Button look="plain" className="justify-self-start" onClick={() => change(k, null)}>{t('common.remove')}</Button>}
             </div>
           ))}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <Button look="quiet" disabled={chosen.length < rows.length || rows.length >= Math.min(MAX_SERVICES, offered.length)} onClick={() => { setRows([...rows, { serviceId: '', staffId: '' }]); pick(null); }}>{t('appt.addService')}</Button>
+            <Button look="quiet" disabled={chosen.length < rows.length || rows.length >= Math.min(MAX_SERVICES, offered.length)} onClick={() => { setRows(oneStaff ? [...rows, { serviceId: '', staffId: '' }].map((x) => ({ ...x, staffId: '' })) : [...rows, { serviceId: '', staffId: '' }]); pick(null); }}>{t('appt.addService')}</Button>
             {chosen.length > 1 && <p><span className="text-soft">{t('appt.total')}</span> <strong>{money(total((s) => s.priceMinor), business.currency)}</strong>, {duration(total((s) => s.durationMin))}</p>}
           </div>
         </div>
@@ -355,7 +363,7 @@ export function NewAppointmentDialog({ onClose, walkIn = false, initialDate }: {
         )}
         <Input label={t('appt.notes')} optional value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} />
         <Problem error={go.error ?? slots.error} />
-        <Button busy={go.busy} disabled={!customer || chosen.length !== rows.length || (!walkIn && !startsAt)} onClick={() => go.run()}>{t(walkIn ? 'appt.startNow' : 'appt.book')}</Button>
+        <Button busy={go.busy} disabled={!customer || chosen.length !== rows.length || (!walkIn && !startsAt)} onClick={() => go.run()}>{t(mode === 'queue' ? 'queue.add' : walkIn ? 'appt.startNow' : 'appt.book')}</Button>
       </div>
     </Dialog>
   );

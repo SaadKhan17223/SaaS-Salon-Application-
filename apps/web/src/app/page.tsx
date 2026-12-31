@@ -1,5 +1,6 @@
 import type { AppointmentStatus } from '@salon/contracts';
 import { translate, type Key, type Locale } from '@salon/i18n';
+import { DemoButton } from '@/components/account';
 import { BRAND, LanguageSwitch, LinkButton } from '@/components/ui';
 import { serverLocale } from '@/lib/locale';
 
@@ -60,6 +61,7 @@ export default async function Home() {
               <LinkButton href="/signup" className="px-6 text-lg">{t('home.cta')}</LinkButton>
               <span className="text-soft">{t('home.noCard')}</span>
             </div>
+            <div className="mt-6"><DemoButton /></div>
           </div>
           <DaySheet locale={locale} />
         </section>

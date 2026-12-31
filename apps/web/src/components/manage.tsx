@@ -7,6 +7,7 @@ import type { Key } from '@salon/i18n';
 import { api, ApiError } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import type { Catalog, Service, Staff } from '@/lib/types';
+import { Attendance } from './commission';
 import { ScheduleEditor } from './schedule-editor';
 import { Button, Check, Dialog, Input, Loading, Ltr, Notice, Problem, Select, str, useAction, values } from './ui';
 import { PageHead, useExport, useWorkspace } from './workspace';
@@ -122,6 +123,7 @@ export function StaffPage() {
           ))}
         </ul>
       )}
+      {staff.data.length > 0 && <Attendance staff={staff.data} />}
       {edit && <StaffDialog staff={edit === 'new' ? null : edit} services={catalog.data.services} onClose={() => setEdit(null)} onSaved={async () => { await reload(); setEdit(null); }} />}
       {person && <HoursDialog staff={person} onClose={() => setHours(null)} reload={reload} />}
     </>

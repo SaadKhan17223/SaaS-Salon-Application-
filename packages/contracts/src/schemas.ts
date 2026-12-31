@@ -162,6 +162,28 @@ export const CreateAppointmentInput = z.object({
   notes: optionalText(500),
 });
 export const WalkInInput = CreateAppointmentInput.omit({ startsAt: true });
+// ---------- Queue ----------
+export const QueueAddInput = z.object({ customerId: id, services, notes: optionalText(500) });
+const why = z.string().trim().min(3).max(300);
+export const QueueActionInput = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('start'), staffId: id.nullish() }),
+  z.object({ action: z.literal('assign'), staffId: id.nullable(), reason: why }),
+  z.object({ action: z.literal('pause'), reason: why }),
+  z.object({ action: z.literal('resume') }),
+  z.object({ action: z.literal('remove'), reason: why }),
+  /** Moves to the front of the line. */
+  z.object({ action: z.literal('first'), reason: why }),
+]);
+
+// ---------- Attendance and commission ----------
+export const DateRangeQuery = z.object({ from: isoDate, to: isoDate });
+export const ClockInput = z.object({ staffId: id.nullish(), action: z.enum(['in', 'out']) });
+export const CommissionRuleInput = z
+  .object({ staffId: id.nullable(), serviceId: id.nullable(), kind: z.enum(['PERCENT', 'FIXED']), value: z.int().min(0).max(2_000_000_000) })
+  .refine((r) => r.kind !== 'PERCENT' || r.value <= 10000, { message: 'over_100_percent', path: ['value'] })
+  .refine((r) => !r.serviceId || r.staffId, { message: 'staff_required', path: ['staffId'] });
+export const CommissionAdjustInput = z.object({ staffId: id, amountMinor: z.int().min(-2_000_000_000).max(2_000_000_000).refine((n) => n !== 0, 'zero'), reason: why });
+
 export const StatusInput = z
   .object({ status: z.enum(APPOINTMENT_STATUSES), reason: optionalText(300) });
 export const RescheduleInput = z.object({
