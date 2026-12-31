@@ -26,9 +26,9 @@ export function CustomersPage() {
       <input type="search" aria-label={t('cust.search')} placeholder={t('cust.search')} value={text} onChange={(e) => { setText(e.target.value); setPage(1); }} className="control mb-4 max-w-md" />
       <Problem error={q.error} retry={() => q.refetch()} />
       {!q.data ? !q.error && <Loading /> : !q.data.items.length ? <p className="text-soft">{t(search ? 'cust.none' : 'cust.empty')}</p> : (
-        <ul className="divide-y divide-rule rounded-xl border border-rule bg-sheet">
+        <ul className="divide-y divide-rule pane">
           {q.data.items.map((c) => (
-            <li key={c.id}><Link href={`/app/${business.id}/customers/${c.id}`} className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 px-4 py-2 hover:bg-lilac/50"><bdi className="font-medium">{c.name}</bdi><span className="text-soft">{c.phone && <Ltr>{c.phone}</Ltr>}</span></Link></li>
+            <li key={c.id}><Link href={`/app/${business.id}/customers/${c.id}`} className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 px-4 py-2 hover:bg-white/70"><bdi className="font-medium">{c.name}</bdi><span className="text-soft">{c.phone && <Ltr>{c.phone}</Ltr>}</span></Link></li>
           ))}
         </ul>
       )}
@@ -72,12 +72,12 @@ export function CustomerPage() {
       <Link href={`/app/${business.id}/customers`} className="text-indigo underline">{t('nav.customers')}</Link>
       <h1 className="mt-2 text-3xl" dir="auto">{c.name}</h1>
       <p className="mt-1 flex flex-wrap gap-x-4 text-soft">{c.phone && <a href={`tel:${c.phone}`} className="underline"><Ltr>{c.phone}</Ltr></a>}{c.email && <Ltr>{c.email}</Ltr>}</p>
-      <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-4 border-y border-rule py-4">{facts.map(([k, v]) => <div key={k}><dt className="text-soft">{k}</dt><dd className="text-lg font-semibold">{v}</dd></div>)}</dl>
+      <dl className="mt-6 glass flex flex-wrap gap-x-10 gap-y-4 rounded-[1.75rem] px-6 py-5">{facts.map(([k, v]) => <div key={k}><dt className="text-soft">{k}</dt><dd className="text-lg font-semibold">{v}</dd></div>)}</dl>
       <div className="mt-8 grid gap-10 lg:grid-cols-2">
         <section>
           <h2 className="mb-3 text-xl">{t('cust.history')}</h2>
           {!q.data.appointments.length && <p className="text-soft">{t('cust.never')}</p>}
-          <ul className="grid gap-1">{q.data.appointments.map((a) => <li key={a.id}><button type="button" onClick={() => setOpen(a.id)} className="flex w-full items-center justify-between gap-3 border-b border-rule py-2.5 text-start hover:bg-lilac/50"><span><span className="block font-medium"><Names list={a.services.map((s) => s.serviceName)} /></span><span className="text-soft">{dateTime(a.startsAt, zone)}, <Names list={a.services.map((s) => s.staff.name)} /></span></span><Status value={a.status} /></button></li>)}</ul>
+          <ul className="grid gap-1">{q.data.appointments.map((a) => <li key={a.id}><button type="button" onClick={() => setOpen(a.id)} className="flex w-full items-center justify-between gap-3 border-b border-rule py-2.5 text-start hover:bg-white/70"><span><span className="block font-medium"><Names list={a.services.map((s) => s.serviceName)} /></span><span className="text-soft">{dateTime(a.startsAt, zone)}, <Names list={a.services.map((s) => s.staff.name)} /></span></span><Status value={a.status} /></button></li>)}</ul>
         </section>
         <div className="grid content-start gap-10">
           <section>

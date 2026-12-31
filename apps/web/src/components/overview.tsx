@@ -31,10 +31,10 @@ export function OverviewPage() {
   return (
     <>
       <PageHead title={dateLong(new Date(), business.timezone)}>{can('appointments.write') && <Button onClick={() => setAdding(true)}>{t('appt.new')}</Button>}</PageHead>
-      <dl className="grid grid-cols-2 border-y border-rule lg:grid-cols-4">
+      <dl className="glass grid grid-cols-2 gap-y-2 rounded-[1.75rem] p-3 lg:grid-cols-4">
         {([['overview.booked', waiting + done + lost], ['overview.waiting', waiting], ['overview.completed', done], ['overview.lost', lost]] as const).map(([k, n]) => (
-          <div key={k} className="flex flex-col-reverse justify-end border-rule px-1 py-4 odd:border-e lg:border-e lg:px-5 lg:first:ps-1 lg:last:border-e-0">
-            <dt className="text-soft">{t(k)}</dt><dd className="text-3xl font-semibold">{n}</dd>
+          <div key={k} className="flex flex-col-reverse justify-end px-4 py-3">
+            <dt className="text-soft">{t(k)}</dt><dd className="text-5xl font-semibold tracking-tight">{n}</dd>
           </div>
         ))}
       </dl>
@@ -42,10 +42,10 @@ export function OverviewPage() {
         <section>
           <h2 className="mb-3 text-xl">{t('overview.next')}</h2>
           {q.data.next.length === 0 ? <p className="text-soft">{t('overview.none')}</p> : (
-            <ul className="divide-y divide-rule rounded-xl border border-rule bg-sheet">
+            <ul className="divide-y divide-rule pane">
               {q.data.next.map((a) => (
                 <li key={a.id}>
-                  <button type="button" onClick={() => setOpen(a.id)} className="grid w-full grid-cols-[5.5rem_1fr] items-start gap-x-3 gap-y-1.5 sm:grid-cols-[6.5rem_1fr_auto] sm:items-center px-4 py-3 text-start hover:bg-lilac/50">
+                  <button type="button" onClick={() => setOpen(a.id)} className="grid w-full grid-cols-[5.5rem_1fr] items-start gap-x-3 gap-y-1.5 sm:grid-cols-[6.5rem_1fr_auto] sm:items-center px-4 py-3 text-start hover:bg-white/70">
                     <span><span className="font-semibold">{time(a.startsAt, business.timezone)}</span>{day(a.startsAt) !== today && <span className="block text-sm text-soft">{day(a.startsAt)}</span>}</span>
                     <span className="min-w-0"><bdi className="block truncate font-medium">{a.customer.name}</bdi><span className="block truncate text-soft"><Names list={[...a.services.map((s) => s.serviceName), ...a.services.map((s) => s.staff.name)]} /></span></span>
                     <span className="col-start-2 sm:col-start-3"><Status value={a.status} /></span>

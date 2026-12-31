@@ -37,7 +37,7 @@ export function QueuePage() {
   const serving = rows.filter((e) => e.status === 'IN_SERVICE');
   const done = rows.filter((e) => e.status === 'COMPLETED' || e.status === 'REMOVED');
   const services = (e: Entry) => <Names list={e.services.map((s) => (locale === 'ur' && s.nameUr) || s.name)} />;
-  const number = (n: number, on: boolean) => <span className={cx('grid size-14 shrink-0 place-items-center rounded-xl text-2xl font-semibold', on ? 'bg-gold-tint text-gold' : 'bg-lilac text-indigo-deep')}><Ltr>{n}</Ltr></span>;
+  const number = (n: number, on: boolean) => <span className={cx('grid size-14 shrink-0 place-items-center rounded-2xl shadow-[inset_0_1px_0_rgb(255_255_255/0.8)] text-2xl font-semibold', on ? 'bg-gold-tint text-gold' : 'bg-lilac text-indigo-deep')}><Ltr>{n}</Ltr></span>;
 
   return (
     <>
@@ -47,16 +47,16 @@ export function QueuePage() {
       </PageHead>
       <Problem error={act.error ?? q.error} />
       {!q.data ? !q.error && <Loading /> : (
-        <div className="mt-4 grid gap-10 xl:grid-cols-[1fr_24rem]">
+        <div className="mt-4 grid gap-10 xl:grid-cols-[1fr_20rem]">
           <section>
             <h2 className="mb-3 text-xl">{t('queue.waiting')} {waiting.length > 0 && <Ltr>({waiting.length})</Ltr>}</h2>
             {!waiting.length && <p className="text-soft">{t('queue.empty')}</p>}
-            <ol className="divide-y divide-rule border-y border-rule empty:hidden">
+            <ol className="grid gap-3 empty:hidden">
               {waiting.map((e) => {
                 const mine = front || !e.staff || e.staff.id === staffId;
                 const soon = e.estimatedStart && new Date(e.estimatedStart).getTime() < Date.now() + 60_000;
                 return (
-                  <li key={e.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 py-4">
+                  <li key={e.id} className="pane flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
                     {number(e.number, false)}
                     <div className="min-w-0 flex-1 basis-52">
                       <p className="text-lg font-medium"><bdi>{e.customer.name}</bdi></p>
@@ -90,7 +90,7 @@ export function QueuePage() {
             <section>
               <h2 className="mb-3 text-xl">{t('queue.inService')}</h2>
               {!serving.length && <p className="text-soft">{t('cust.never')}</p>}
-              <ul className="divide-y divide-rule border-y border-rule empty:hidden">
+              <ul className="pane divide-y divide-rule px-4 empty:hidden">
                 {serving.map((e) => (
                   <li key={e.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
                     {number(e.number, true)}
@@ -153,7 +153,7 @@ export function MyPlacePage() {
     <Focused title={p.salon.name} lead={<Names list={p.services.map((s) => (locale === 'ur' && s.nameUr) || s.name)} />}>
       <div className="grid justify-items-start gap-4">
         <p className="text-lg">{t('queue.yourNumber')}</p>
-        <p className={cx('rounded-3xl px-10 py-4 text-8xl font-semibold leading-none', p.status === 'IN_SERVICE' ? 'bg-gold-tint text-gold' : 'bg-lilac text-indigo-deep')}><Ltr>{p.number}</Ltr></p>
+        <p className={cx('rounded-t-full rounded-b-[2rem] px-14 pb-8 pt-16 text-8xl shadow-[inset_0_2px_0_rgb(255_255_255/0.9)] font-semibold leading-none', p.status === 'IN_SERVICE' ? 'bg-gold-tint text-gold' : 'bg-lilac text-indigo-deep')}><Ltr>{p.number}</Ltr></p>
         <p role="status" className="text-2xl font-semibold">{line}</p>
         {p.status === 'WAITING' && p.estimatedStart && <p>{t('queue.estimate', { time: time(p.estimatedStart, p.salon.timezone) })}<span className="block text-soft">{t('queue.estimateNote')}</span></p>}
         {p.status === 'WAITING' && !p.estimatedStart && <Notice tone="info">{t('queue.notToday')}</Notice>}

@@ -22,7 +22,7 @@ interface Salon {
 function Page({ title, sub, children }: { title: ReactNode; sub?: ReactNode; children: ReactNode }) {
   return (
     <div className="mx-auto max-w-2xl px-5 pb-20 pt-5">
-      <header className="flex items-start justify-between gap-4 border-b border-rule pb-5"><div><h1 className="text-3xl" dir="auto">{title}</h1>{sub && <p className="mt-1 text-soft" dir="auto">{sub}</p>}</div><LanguageSwitch /></header>
+      <header className="flex items-start justify-between gap-4"><div><h1 className="text-4xl" dir="auto">{title}</h1>{sub && <p className="mt-1 text-soft" dir="auto">{sub}</p>}</div><LanguageSwitch /></header>
       <main id="main" className="pt-7">{children}</main>
     </div>
   );
@@ -37,7 +37,7 @@ function DayPicker({ value, onChange, timezone, maxDays }: { value: string; onCh
       <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-2">
         {Array.from({ length: Math.min(14, maxDays + 1) }, (_, i) => today.plus({ days: i })).map((d) => {
           const iso = d.toISODate()!;
-          return <button key={iso} type="button" aria-pressed={iso === value} onClick={() => onChange(iso)} className={cx('min-w-15 shrink-0 rounded-lg border px-2 py-1.5 text-center', iso === value ? 'border-indigo bg-indigo text-white' : 'border-rule-strong bg-sheet hover:bg-lilac')}><span className="block text-sm">{weekday(d.weekday, 'short')}</span><span className="block text-lg font-semibold">{d.day}</span></button>;
+          return <button key={iso} type="button" aria-pressed={iso === value} onClick={() => onChange(iso)} className={cx('min-w-16 shrink-0 rounded-2xl border px-2 py-2.5 text-center transition-colors', iso === value ? 'border-indigo bg-indigo text-white' : 'border-white bg-white/70 shadow-[inset_0_0_0_1px_rgb(36_29_59/0.1)] hover:bg-white')}><span className="block text-sm">{weekday(d.weekday, 'short')}</span><span className="block text-lg font-semibold">{d.day}</span></button>;
         })}
       </div>
       <input type="date" aria-label={t('appt.date')} value={value} min={today.toISODate()!} max={today.plus({ days: maxDays }).toISODate()!} onChange={(e) => e.target.value && onChange(e.target.value)} className="control !w-auto justify-self-start" />
@@ -47,7 +47,7 @@ function DayPicker({ value, onChange, timezone, maxDays }: { value: string; onCh
 
 const Picked = ({ children, onChange }: { children: ReactNode; onChange: () => void }) => {
   const { t } = useI18n();
-  return <div className="flex items-center justify-between gap-3 border-b border-rule py-2"><div className="min-w-0">{children}</div><Button look="plain" onClick={onChange}>{t('book.change')}</Button></div>;
+  return <div className="pane mb-3 flex items-center justify-between gap-3 !rounded-2xl px-5 py-2.5"><div className="min-w-0">{children}</div><Button look="plain" onClick={onChange}>{t('book.change')}</Button></div>;
 };
 
 export function BookingPage() {
@@ -130,10 +130,10 @@ export function BookingPage() {
           {groups.map((g) => (
             <section key={g}>
               {g && <h3 className="mb-1 font-semibold text-soft">{g}</h3>}
-              <ul className="divide-y divide-rule border-y border-rule">
+              <ul className="pane divide-y divide-rule overflow-hidden">
                 {salon.services.filter((s) => (s.category ? label(s.category) : '') === g).map((s) => (
                   <li key={s.id}>
-                    <label className="flex w-full cursor-pointer items-center gap-4 py-4 hover:bg-lilac/50">
+                    <label className="flex w-full cursor-pointer items-center gap-4 px-5 py-4 transition-colors hover:bg-white/70 has-checked:bg-lilac/70">
                       <input type="checkbox" className="size-6 shrink-0 accent-indigo" checked={picked.includes(s.id)} disabled={!picked.includes(s.id) && picked.length >= MAX_SERVICES} onChange={() => toggle(s.id)} />
                       <span className="min-w-0 flex-1"><bdi className="block text-lg font-medium">{label(s)}</bdi>{s.description && <span className="block text-soft" dir="auto">{s.description}</span>}<span className="text-soft">{duration(s.durationMin)}</span></span>
                       <span className="shrink-0 font-semibold">{money(s.priceMinor, s.currency)}</span>
@@ -145,8 +145,8 @@ export function BookingPage() {
           ))}
         </div>
         {picked.length > 0 && (
-          <div className="fixed inset-x-0 bottom-0 z-10 border-t border-rule bg-sheet">
-            <div className="mx-auto flex max-w-2xl items-center justify-between gap-4 px-5 py-3"><p role="status"><strong>{price}</strong><span className="block text-soft">{duration(minutes)}</span></p><Button onClick={() => { setChoosing(false); window.scrollTo(0, 0); }}>{t('book.continue')}</Button></div>
+          <div className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-10">
+            <div className="glass mx-auto flex max-w-xl items-center justify-between gap-4 rounded-full py-2.5 pe-3 ps-7"><p role="status"><strong>{price}</strong><span className="block text-soft">{duration(minutes)}</span></p><Button onClick={() => { setChoosing(false); window.scrollTo(0, 0); }}>{t('book.continue')}</Button></div>
           </div>
         )}
       </Page>
@@ -159,7 +159,7 @@ export function BookingPage() {
       {startsAt ? (
         <>
           <Picked onChange={() => pick(null)}><span className="font-semibold">{dateLong(startsAt, zone)}, {time(startsAt, zone)}</span><span className="block text-soft"><bdi>{people.find((p) => p.id === staffId)?.name ?? t('book.anyone')}</bdi></span></Picked>
-          <form onSubmit={(e) => book.run(values(e))} className="mt-7 grid gap-5">
+          <form onSubmit={(e) => book.run(values(e))} className="glass mt-5 grid gap-5 rounded-[2rem] p-6 sm:p-8">
             <h2 className="text-xl">{t('book.you')}</h2>
             <Input label={t('book.name')} name="name" autoComplete="name" maxLength={120} />
             <Input label={t('book.phone')} name="phone" type="tel" autoComplete="tel" />
@@ -176,7 +176,7 @@ export function BookingPage() {
           <fieldset>
             <legend className="mb-3 text-xl font-semibold">{t('book.with')}</legend>
             <div className="flex flex-wrap gap-2">
-              {[{ id: '', name: t('book.anyone') }, ...people].map((p) => <label key={p.id} className={cx('flex min-h-11 cursor-pointer items-center rounded-lg border px-4 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-indigo', staffId === p.id ? 'border-indigo bg-lilac font-semibold text-indigo-deep' : 'border-rule-strong bg-sheet')}><input type="radio" name="staff" className="sr-only" checked={staffId === p.id} onChange={() => setStaff(p.id)} /><bdi>{p.name}</bdi></label>)}
+              {[{ id: '', name: t('book.anyone') }, ...people].map((p) => <label key={p.id} className={cx('flex min-h-11 cursor-pointer items-center rounded-full border px-5 transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-indigo', staffId === p.id ? 'border-indigo bg-indigo font-semibold text-white' : 'border-white bg-white/70 shadow-[inset_0_0_0_1px_rgb(36_29_59/0.12)] hover:bg-white')}><input type="radio" name="staff" className="sr-only" checked={staffId === p.id} onChange={() => setStaff(p.id)} /><bdi>{p.name}</bdi></label>)}
             </div>
           </fieldset>
           ) : <Notice tone="info">{t('book.split')}</Notice>}
@@ -215,7 +215,7 @@ export function ManageBookingPage() {
         {moved && mode === 'view' && <Notice tone="ok">{t('book.moved')}</Notice>}
         <div className="justify-self-start"><Status value={b.status} /></div>
         <p className="text-2xl font-semibold">{dateLong(b.startsAt, zone)}, {time(b.startsAt, zone)}</p>
-        <ul className="border-y border-rule">{b.services.map((x) => <li key={x.name + x.startsAt} className="flex justify-between gap-4 border-b border-rule py-2.5 last:border-b-0"><span><bdi className="font-medium">{x.name}</bdi><span className="block text-soft"><bdi>{x.staffName}</bdi></span></span><span>{time(x.startsAt, zone)}</span></li>)}</ul>
+        <ul className="pane px-5">{b.services.map((x) => <li key={x.name + x.startsAt} className="flex justify-between gap-4 border-b border-rule py-2.5 last:border-b-0"><span><bdi className="font-medium">{x.name}</bdi><span className="block text-soft"><bdi>{x.staffName}</bdi></span></span><span>{time(x.startsAt, zone)}</span></li>)}</ul>
         <p>{t('appt.total')}: <strong>{money(b.priceMinor, b.currency)}</strong><br />{t('appt.reference')}: <strong><Ltr>{b.reference}</Ltr></strong></p>
         <Problem error={cancel.error ?? move.error} />
         {live && !b.canChange && <Notice tone="info">{t('book.locked', { phone: `\u2066${b.salon.phone}\u2069` })}</Notice>}

@@ -36,5 +36,11 @@ Read `docs/SPEC.md` for requirements and `docs/STATUS.md` for what exists. Do no
 - All interface text lives in `packages/i18n`, in both languages. Errors are keyed `error.<API code>`.
 - Use logical CSS (`ms-`, `pe-`, `start-`, `text-start`). Wrap names in `<bdi>` and phone numbers or codes in `<Ltr>`. Check every screen in Urdu.
 
+## Look and feel
+- Direction: the salon mirror. Frosted panels in soft indigo and gold light, few lines, large quiet type. Tokens and the reasons are in `apps/web/src/app/globals.css`.
+- `.glass` (real blur) is for the few surfaces that float: menus, dialogs, the bottom bar, one hero panel. Lists and tables use `.pane`, which stays fast on inexpensive phones.
+- Never put a `position: fixed` element inside `.glass`; the blur traps it.
+- Gold means work in progress. Solid indigo means the current page or the main action.
+
 ## Schema changes
 - `migrate:new` creates a migration without applying it. Read the SQL: Prisma does not know about the policies, triggers and exclusion constraint, and must not drop them.

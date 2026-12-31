@@ -39,7 +39,7 @@ export function ServicesPage() {
         {groups.map(({ c, items }) => (
           <section key={c?.id ?? 'none'}>
             {categories.length > 0 && <h2 className="mb-2 text-xl" dir="auto">{c?.name ?? t('svc.noCategory')}</h2>}
-            <ul className="divide-y divide-rule rounded-xl border border-rule bg-sheet">
+            <ul className="divide-y divide-rule pane">
               {items.map((s) => (
                 <li key={s.id} className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 px-4 py-3">
                   <div className="min-w-0">
@@ -110,7 +110,7 @@ export function StaffPage() {
     <>
       <PageHead title={t('nav.staff')}><Button onClick={() => setEdit('new')}>{t('staff.add')}</Button></PageHead>
       {!staff.data.length ? <p className="text-soft">{t('staff.empty')}</p> : (
-        <ul className="divide-y divide-rule rounded-xl border border-rule bg-sheet">
+        <ul className="divide-y divide-rule pane">
           {staff.data.map((s) => (
             <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div className="min-w-0 flex-1 basis-60">
@@ -278,7 +278,7 @@ function Team() {
   return (
     <section>
       <h2 className="mb-4 text-xl">{t('set.team')}</h2>
-      <ul className="divide-y divide-rule rounded-xl border border-rule bg-sheet">
+      <ul className="divide-y divide-rule pane">
         {q.data.members.map((m) => (
           <li key={m.id} className="px-4 py-3">
             <div className="flex flex-wrap items-center justify-between gap-2">

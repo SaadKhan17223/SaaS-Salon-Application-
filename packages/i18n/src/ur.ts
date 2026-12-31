@@ -109,6 +109,7 @@ export const ur: Record<Key, string> = {
   'nav.staff': 'عملہ',
   'nav.settings': 'ترتیبات',
   'nav.mySchedule': 'میرا شیڈول',
+  'nav.more': 'مزید',
   'nav.menu': 'صفحات',
   'trial.left': 'مفت آزمائش {date} کو ختم ہو گی',
   'trial.expired.title': 'آپ کی مفت آزمائش ختم ہو گئی',

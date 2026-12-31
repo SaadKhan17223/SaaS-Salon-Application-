@@ -27,7 +27,7 @@ export function TimeGrid({ slots, value, onPick, timezone, empty }: { slots: Slo
   return (
     <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
       {slots.map((s) => (
-        <button key={s.startsAt} type="button" aria-pressed={value === s.startsAt} onClick={() => onPick(s.startsAt)} className={cx('min-h-11 rounded-lg border', value === s.startsAt ? 'border-indigo bg-indigo font-semibold text-white' : 'border-rule-strong bg-sheet hover:bg-lilac')}>
+        <button key={s.startsAt} type="button" aria-pressed={value === s.startsAt} onClick={() => onPick(s.startsAt)} className={cx('min-h-11 rounded-full border transition-colors', value === s.startsAt ? 'border-indigo bg-indigo font-semibold text-white' : 'border-white bg-white/70 shadow-[inset_0_0_0_1px_rgb(36_29_59/0.12)] hover:bg-white')}>
           {time(s.startsAt, timezone)}
         </button>
       ))}
@@ -77,8 +77,8 @@ export function CalendarPage() {
           <Button look="quiet" className="!px-3" aria-label={t('common.next')} onClick={() => setDay(shift(day, step))}><Chevron /></Button>
         </div>
         <input type="date" aria-label={t('appt.date')} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} className="control !w-auto" />
-        <div className="flex rounded-lg border border-rule-strong bg-sheet p-0.5">
-          {(['day', 'week'] as const).map((v) => <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={cx('min-h-10 rounded-md px-4', view === v && 'bg-lilac font-semibold text-indigo-deep')}>{t(`appt.${v}`)}</button>)}
+        <div className="flex rounded-full bg-white/60 p-1 shadow-[inset_0_0_0_1px_rgb(36_29_59/0.12)]">
+          {(['day', 'week'] as const).map((v) => <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={cx('min-h-9 rounded-full px-4 transition-colors', view === v && 'bg-indigo font-semibold text-white')}>{t(`appt.${v}`)}</button>)}
         </div>
         {all && <select aria-label={t('appt.staff')} value={staffId} onChange={(e) => setStaffId(e.target.value)} className="control !w-auto"><option value="">{t('appt.staff')}: {t('common.all')}</option>{staff.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}
         <select aria-label={t('appt.status')} value={status} onChange={(e) => setStatus(e.target.value)} className="control !w-auto">
@@ -118,11 +118,11 @@ function DayGrid({ day, rows, chairs, zone, onOpen }: { day: string; rows: Appoi
   const height = (last - first) * 60 * PX_PER_MIN;
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-rule bg-sheet">
+    <div className="overflow-x-auto pane">
       <div className="grid" style={{ gridTemplateColumns: `5.25rem repeat(${chairs.length}, minmax(9.5rem, 1fr))` }}>
-        <div className="sticky start-0 z-20 border-b border-rule bg-sheet" />
+        <div className="sticky start-0 z-20 border-b border-rule bg-[#fbfaff]" />
         {chairs.map((c) => <div key={c.id} className="truncate border-b border-s border-rule px-3 py-2.5 font-semibold" dir="auto">{c.name}</div>)}
-        <div className="sticky start-0 z-20 bg-sheet" style={{ height }}>
+        <div className="sticky start-0 z-20 bg-[#fbfaff]" style={{ height }}>
           {Array.from({ length: last - first }, (_, i) => (
             <div key={i} className="absolute inset-x-0 whitespace-nowrap pe-2 pt-0.5 text-end text-sm text-soft" style={{ top: i * 60 * PX_PER_MIN }}>{time(start.set({ hour: (first + i) % 24 }).toJSDate(), zone)}</div>
           ))}
@@ -140,7 +140,7 @@ function DayGrid({ day, rows, chairs, zone, onOpen }: { day: string; rows: Appoi
                 const h = (min(x.endsAt) - min(x.startsAt)) * PX_PER_MIN;
                 return (
                   <li key={x.id} className={cx('absolute', dead ? 'end-1 z-0 w-1/3 opacity-80' : 'inset-x-1 z-10')} style={{ top: y(min(x.startsAt)) + 1, height: Math.max(h - 2, 24) }}>
-                    <button type="button" onClick={() => onOpen(r.id)} className={cx('flex size-full flex-col justify-start overflow-hidden rounded-md px-2 py-1 text-start text-sm leading-snug hover:brightness-95', statusTone(r.status))}>
+                    <button type="button" onClick={() => onOpen(r.id)} className={cx('flex size-full flex-col overflow-hidden px-2.5 text-start text-sm leading-snug', h > 50 ? 'justify-start rounded-xl py-1.5' : 'justify-center rounded-lg', ' shadow-[inset_0_1px_0_rgb(255_255_255/0.6)] transition-[filter] hover:brightness-95', statusTone(r.status))}>
                       <span className="block w-full truncate"><bdi className="font-semibold">{r.customer.name}</bdi> {time(x.startsAt, zone)}</span>
                       {h > 40 && <span className="block truncate"><bdi>{x.serviceName}</bdi></span>}
                       {h > 64 && <span className="block truncate">{t(`status.${r.status}`)}</span>}
@@ -148,7 +148,7 @@ function DayGrid({ day, rows, chairs, zone, onOpen }: { day: string; rows: Appoi
                   </li>
                 );
               })}
-              {now > first * 60 && now < last * 60 && <li aria-hidden className="pointer-events-none absolute inset-x-0 z-10 h-0.5 bg-brick" style={{ top: y(now) }} />}
+              {now > first * 60 && now < last * 60 && <li aria-hidden className="pointer-events-none absolute inset-x-0 z-10 h-0.5 rounded-full bg-brick" style={{ top: y(now) }} />}
             </ul>
           );
         })}
@@ -161,7 +161,7 @@ function WeekList({ from, rows, zone, onOpen }: { from: string; rows: Appointmen
   const { t, time, date } = useI18n();
   const today = localDate(new Date(), zone);
   return (
-    <div className="grid overflow-hidden rounded-xl border border-rule bg-sheet lg:grid-cols-7">
+    <div className="grid overflow-hidden pane lg:grid-cols-7">
       {Array.from({ length: 7 }, (_, i) => shift(from, i)).map((d) => {
         const list = rows.filter((r) => localDate(r.startsAt, zone) === d);
         return (
@@ -170,7 +170,7 @@ function WeekList({ from, rows, zone, onOpen }: { from: string; rows: Appointmen
             {!list.length && <p className="px-1 text-sm text-soft">{t('appt.empty')}</p>}
             <ul className="grid gap-1">
               {list.map((r) => (
-                <li key={r.id}><button type="button" onClick={() => onOpen(r.id)} className={cx('w-full rounded-md px-2 py-1.5 text-start text-sm leading-snug', statusTone(r.status))}>
+                <li key={r.id}><button type="button" onClick={() => onOpen(r.id)} className={cx('w-full rounded-xl px-2.5 py-1.5 text-start text-sm leading-snug', statusTone(r.status))}>
                   <span className="block font-semibold">{time(r.startsAt, zone)}</span><bdi className="block truncate">{r.customer.name}</bdi><span className="block truncate"><Names list={r.services.map((x) => x.staff.name)} /></span>
                 </button></li>
               ))}
@@ -225,7 +225,7 @@ export function AppointmentDialog({ id, onClose }: { id: string; onClose: () => 
         </ul>
         <Problem error={act.error} />
         {ending ? (
-          <form onSubmit={(e) => { e.preventDefault(); act.run(ending); }} className="grid gap-3 rounded-xl border border-rule bg-sheet p-4">
+          <form onSubmit={(e) => { e.preventDefault(); act.run(ending); }} className="grid gap-3 pane p-4">
             <Input label={t('appt.reason')} optional value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
             <div className="flex flex-wrap gap-2"><Button type="submit" look="danger" busy={act.busy}>{t(`action.${ending as 'CANCELLED' | 'NO_SHOW'}`)}</Button><Button look="plain" onClick={() => setEnding(null)}>{t('common.back')}</Button></div>
           </form>
@@ -270,7 +270,7 @@ function MoveForm({ a, onBack, onDone }: { a: Appointment; onBack: () => void; o
   const slots = useQuery({ queryKey: ['appts', business.id, 'move', a.id, param, date], queryFn: () => api<Slot[]>(`${base}/appointments/${a.id}/availability?${new URLSearchParams({ staff: param, date })}`) });
   const go = useAction(async () => { await api(`${base}/appointments/${a.id}/reschedule`, { body: { startsAt, staff: people.map((p) => p || null) } }); await onDone(); });
   return (
-    <div className="grid gap-4 rounded-xl border border-rule bg-sheet p-4">
+    <div className="grid gap-4 pane p-4">
       <div className="grid gap-4 sm:grid-cols-2">
         {a.services.map((x, k) => (
           <Select key={x.id} label={x.serviceName} value={people[k]} onChange={(e) => { setPeople(people.map((p, n) => (n === k ? e.target.value : p))); pick(null); }}>
@@ -376,14 +376,14 @@ function CustomerPicker({ value, onChange }: { value: Customer | null; onChange:
   const [adding, setAdding] = useState(false);
   const q = useQuery({ queryKey: ['customers', business.id, text, 1], enabled: text.trim().length > 1, queryFn: () => api<{ items: Customer[] }>(`${base}/customers?q=${encodeURIComponent(text)}`) });
   if (value) {
-    return <div className="flex items-center justify-between gap-3 rounded-xl border border-rule bg-sheet px-4 py-2"><span><bdi className="font-semibold">{value.name}</bdi> {value.phone && <span className="text-soft"><Ltr>{value.phone}</Ltr></span>}</span><Button look="plain" onClick={() => onChange(null)}>{t('book.change')}</Button></div>;
+    return <div className="flex items-center justify-between gap-3 pane px-4 py-2"><span><bdi className="font-semibold">{value.name}</bdi> {value.phone && <span className="text-soft"><Ltr>{value.phone}</Ltr></span>}</span><Button look="plain" onClick={() => onChange(null)}>{t('book.change')}</Button></div>;
   }
   if (adding) return <CustomerForm initialName={/\d/.test(text) ? '' : text} initialPhone={/\d/.test(text) ? text : ''} onDone={(c) => { onChange(c); setAdding(false); }} onBack={() => setAdding(false)} />;
   return (
     <div className="grid gap-2">
       <Input label={t('appt.customer')} type="search" placeholder={t('appt.findCustomer')} value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />
       {text.trim().length > 1 && q.data && (
-        <ul className="divide-y divide-rule rounded-xl border border-rule bg-sheet">
+        <ul className="divide-y divide-rule pane">
           {q.data.items.slice(0, 5).map((c) => <li key={c.id}><button type="button" onClick={() => onChange(c)} className="flex min-h-11 w-full justify-between gap-3 px-4 py-2 text-start hover:bg-lilac"><bdi>{c.name}</bdi>{c.phone && <Ltr>{c.phone}</Ltr>}</button></li>)}
           {!q.data.items.length && <li className="px-4 py-2.5 text-soft">{t('cust.none')}</li>}
         </ul>
@@ -409,7 +409,7 @@ export function CustomerForm({ initialName = '', initialPhone = '', onDone, onBa
     }
   });
   return (
-    <form onSubmit={(e) => { e.stopPropagation(); a.run(values(e), false); }} className="grid gap-4 rounded-xl border border-rule bg-sheet p-4">
+    <form onSubmit={(e) => { e.stopPropagation(); a.run(values(e), false); }} className="grid gap-4 pane p-4">
       <Input label={t('cust.name')} name="name" defaultValue={initialName} maxLength={120} autoFocus />
       <div className="grid gap-4 sm:grid-cols-2"><Input label={t('cust.phone')} name="phone" type="tel" optional defaultValue={initialPhone} /><Input label={t('auth.email')} name="email" type="email" optional /></div>
       <Problem error={a.error} />

@@ -8,12 +8,12 @@ import { useI18n } from '@/lib/i18n';
 export const BRAND = process.env.NEXT_PUBLIC_BRAND_NAME || 'Salon Workspace';
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
-const base = 'inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-1.5 font-semibold disabled:opacity-60';
+const base = 'inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 py-1.5 font-semibold transition-[background-color,box-shadow,transform] duration-150 active:scale-[0.97] disabled:opacity-55';
 const looks = {
-  primary: 'bg-indigo text-white hover:bg-indigo-deep',
-  quiet: 'border border-rule-strong bg-sheet hover:bg-lilac',
+  primary: 'bg-indigo text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.28),0_10px_22px_-10px_rgb(57_44_124/0.75)] hover:bg-indigo-deep',
+  quiet: 'border border-white bg-white/65 shadow-[inset_0_0_0_1px_rgb(36_29_59/0.12),0_6px_16px_-10px_rgb(57_44_124/0.5)] hover:bg-white',
   plain: 'text-indigo underline-offset-4 hover:underline px-1',
-  danger: 'border border-brick bg-sheet text-brick hover:bg-brick-tint',
+  danger: 'border border-brick/45 bg-white/65 text-brick hover:bg-brick-tint',
 };
 type Look = keyof typeof looks;
 export function Button({ look = 'primary', busy, className, children, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { look?: Look; busy?: boolean }) {
@@ -68,7 +68,7 @@ export function Check({ label, ...p }: Omit<ComponentProps<'input'>, 'type'> & {
 
 export function Notice({ tone = 'error', children }: { tone?: 'error' | 'ok' | 'info'; children: ReactNode }) {
   const c = { error: 'bg-brick-tint text-brick', ok: 'bg-leaf-tint text-leaf', info: 'bg-lilac text-indigo-deep' }[tone];
-  return <div role={tone === 'error' ? 'alert' : 'status'} className={cx('rounded-lg px-4 py-3', c)}>{children}</div>;
+  return <div role={tone === 'error' ? 'alert' : 'status'} className={cx('rounded-2xl px-4 py-3', c)}>{children}</div>;
 }
 export function Problem({ error, retry }: { error: unknown; retry?: () => void }) {
   const { errorText, t } = useI18n();
@@ -85,7 +85,7 @@ export function Loading() {
 }
 
 const tones: Record<AppointmentStatus, string> = {
-  PENDING_CONFIRMATION: 'bg-sheet border border-dashed border-rule-strong',
+  PENDING_CONFIRMATION: 'bg-white/80 border border-dashed border-rule-strong',
   CONFIRMED: 'bg-lilac text-indigo-deep',
   CHECKED_IN: 'bg-indigo text-white',
   IN_PROGRESS: 'bg-gold-tint text-gold',
@@ -95,7 +95,7 @@ const tones: Record<AppointmentStatus, string> = {
 };
 export const statusTone = (s: AppointmentStatus) => tones[s];
 export function Status({ value }: { value: AppointmentStatus }) {
-  return <span className={cx('inline-block shrink-0 rounded px-2 py-0.5 text-sm font-medium no-underline', tones[value].replace('line-through', ''))}>{useI18n().t(`status.${value}`)}</span>;
+  return <span className={cx('inline-block shrink-0 rounded-full px-2.5 py-0.5 text-sm font-medium no-underline', tones[value].replace('line-through', ''))}>{useI18n().t(`status.${value}`)}</span>;
 }
 /** Keeps phone numbers and references readable inside right-to-left text. */
 export const Ltr = ({ children }: { children: ReactNode }) => <bdi dir="ltr">{children}</bdi>;
@@ -143,7 +143,7 @@ export function Dialog({ title, onClose, children, wide }: { title: string; onCl
       aria-label={title}
       onCancel={(e) => { e.preventDefault(); onClose(); }}
       onClick={(e) => e.target === e.currentTarget && onClose()}
-      className={cx('m-auto max-h-[92dvh] w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl bg-paper p-0', wide ? 'max-w-3xl' : 'max-w-xl')}
+      className={cx('m-auto max-h-[92dvh] w-[calc(100%-1.5rem)] overflow-y-auto glass rounded-[1.75rem] !bg-[linear-gradient(160deg,rgb(255_255_255/0.95),rgb(246_243_253/0.9))] p-0', wide ? 'max-w-3xl' : 'max-w-xl')}
     >
       <div className="p-5 sm:p-7">
         <div className="mb-5 flex items-start justify-between gap-4">
@@ -172,15 +172,17 @@ export function Chevron({ back }: { back?: boolean }) {
 /** Narrow page used by sign-in and other single-task screens. */
 export function Focused({ title, lead, children, signedIn }: { title: string; lead?: ReactNode; children: ReactNode; signedIn?: boolean }) {
   return (
-    <div className="mx-auto flex min-h-dvh max-w-lg flex-col px-5 py-5">
+    <div className="mx-auto flex min-h-dvh max-w-xl flex-col px-4 py-5 sm:px-5">
       <header className="flex items-center justify-between">
         <Link href="/" className="font-semibold">{BRAND}</Link>
         <LanguageSwitch signedIn={signedIn} />
       </header>
-      <main id="main" className="py-10">
-        <h1 className="text-3xl">{title}</h1>
-        {lead && <p className="mt-2 text-soft">{lead}</p>}
-        <div className="mt-7">{children}</div>
+      <main id="main" className="my-auto py-8">
+        <div className="glass rounded-[2rem] p-6 sm:p-9">
+          <h1 className="text-3xl sm:text-4xl">{title}</h1>
+          {lead && <p className="mt-2 text-soft">{lead}</p>}
+          <div className="mt-7 empty:hidden">{children}</div>
+        </div>
       </main>
     </div>
   );

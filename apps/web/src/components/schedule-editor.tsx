@@ -15,7 +15,7 @@ export function ScheduleEditor({ value, onChange, emptyText, template }: { value
   const { t, weekday } = useI18n();
   const replace = (old: Interval, next?: Interval) => onChange(value.flatMap((v) => (v === old ? (next ? [next] : []) : [v])));
   return (
-    <ul className="divide-y divide-rule rounded-xl border border-rule bg-sheet">
+    <ul className="divide-y divide-rule pane">
       {[1, 2, 3, 4, 5, 6, 7].map((d) => {
         const rows = value.filter((v) => v.weekday === d);
         const last = rows.at(-1);
@@ -26,9 +26,9 @@ export function ScheduleEditor({ value, onChange, emptyText, template }: { value
               {!rows.length && <span className="text-soft">{emptyText}</span>}
               {rows.map((r, i) => (
                 <div key={i} className="flex flex-wrap items-center gap-2">
-                  <input type="time" aria-label={`${weekday(d)}, ${t('staff.from')}`} className="control !w-auto" value={toText(r.startMin)} onChange={(e) => e.target.value && replace(r, { ...r, startMin: toMin(e.target.value, false) })} />
+                  <input type="time" aria-label={`${weekday(d)}, ${t('staff.from')}`} className="control !w-auto !px-2.5" value={toText(r.startMin)} onChange={(e) => e.target.value && replace(r, { ...r, startMin: toMin(e.target.value, false) })} />
                   <span className="text-soft">–</span>
-                  <input type="time" aria-label={`${weekday(d)}, ${t('staff.until')}`} className="control !w-auto" value={toText(r.endMin)} onChange={(e) => e.target.value && replace(r, { ...r, endMin: toMin(e.target.value, true) })} />
+                  <input type="time" aria-label={`${weekday(d)}, ${t('staff.until')}`} className="control !w-auto !px-2.5" value={toText(r.endMin)} onChange={(e) => e.target.value && replace(r, { ...r, endMin: toMin(e.target.value, true) })} />
                   <Button look="plain" onClick={() => replace(r)}>{t('common.remove')}</Button>
                 </div>
               ))}

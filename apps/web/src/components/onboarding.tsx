@@ -160,7 +160,7 @@ function CatalogStep({ id, onDone }: { id: string; onDone: () => Promise<unknown
     <div className="grid gap-8">
       <section className="grid gap-3">
         <h2 className="text-xl">{t('nav.staff')}</h2>
-        {people.length > 0 && <ul className="divide-y divide-rule rounded-xl border border-rule bg-sheet">{people.map((p) => <li key={p.id} className="flex justify-between gap-3 px-4 py-2.5"><span>{p.name}</span><span className="text-soft">{p.title}</span></li>)}</ul>}
+        {people.length > 0 && <ul className="divide-y divide-rule pane">{people.map((p) => <li key={p.id} className="flex justify-between gap-3 px-4 py-2.5"><span>{p.name}</span><span className="text-soft">{p.title}</span></li>)}</ul>}
         <form onSubmit={(e) => addStaff.run(values(e), e.currentTarget)} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
           <Input label={t('staff.name')} name="name" maxLength={120} />
           <Input label={t('staff.jobTitle')} name="title" optional maxLength={80} />
@@ -170,7 +170,7 @@ function CatalogStep({ id, onDone }: { id: string; onDone: () => Promise<unknown
       </section>
       <section className="grid gap-3">
         <h2 className="text-xl">{t('nav.services')}</h2>
-        {services.length > 0 && <ul className="divide-y divide-rule rounded-xl border border-rule bg-sheet">{services.map((s) => <li key={s.id} className="flex justify-between gap-3 px-4 py-2.5"><span>{s.name}</span><span className="text-soft">{duration(s.durationMin)}, {money(s.priceMinor, s.currency)}</span></li>)}</ul>}
+        {services.length > 0 && <ul className="divide-y divide-rule pane">{services.map((s) => <li key={s.id} className="flex justify-between gap-3 px-4 py-2.5"><span>{s.name}</span><span className="text-soft">{duration(s.durationMin)}, {money(s.priceMinor, s.currency)}</span></li>)}</ul>}
         <form onSubmit={(e) => addService.run(values(e), e.currentTarget)} className="grid gap-3 sm:grid-cols-2 sm:items-end">
           <Input label={t('svc.name')} name="name" maxLength={120} />
           <Input label={t('svc.nameUr')} name="nameUr" optional maxLength={120} dir="rtl" lang="ur" />

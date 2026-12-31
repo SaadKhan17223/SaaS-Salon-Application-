@@ -104,6 +104,7 @@ test('owner opens a salon, a customer books, reception completes it', async ({ p
 
   // Live queue: a second screen sees the change without reloading, and the customer follows on a phone.
   await page.getByRole('link', { name: 'Queue' }).click();
+  await page.waitForURL(/\/queue$/);
   const second = await page.context().newPage();
   await second.goto(page.url());
   await expect(second.getByText('Live', { exact: true })).toBeVisible();

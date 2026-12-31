@@ -36,7 +36,7 @@ export function CommissionPage() {
       <Problem error={q.error} retry={() => q.refetch()} />
       {!q.data ? !q.error && <Loading /> : !q.data.staff.length ? <p className="text-soft">{t('com.none')}</p> : (
         <>
-          <div className="overflow-x-auto rounded-xl border border-rule bg-sheet">
+          <div className="overflow-x-auto pane">
             <table className="w-full text-start [&_td]:px-4 [&_td]:py-3 [&_th]:px-4 [&_th]:py-3 [&_th]:font-medium [&_th]:text-soft">
               <thead><tr className="border-b border-rule">{(['appt.staff', 'com.services', 'com.earned', 'com.adjusted', 'com.total'] as const).map((k, i) => <th key={k} scope="col" className={i ? 'text-end' : 'text-start'}>{t(k)}</th>)}</tr></thead>
               <tbody>{q.data.staff.map((s) => <tr key={s.id} className="border-b border-rule last:border-b-0"><th scope="row" className="text-start !text-ink"><bdi>{s.name}</bdi></th><td className="text-end">{s.services}</td><td className="text-end">{money(s.earnedMinor, q.data.currency)}</td><td className="text-end">{s.adjustedMinor ? signed(s.adjustedMinor, q.data.currency) : '–'}</td><td className="text-end font-semibold">{money(s.totalMinor, q.data.currency)}</td></tr>)}</tbody>
@@ -98,7 +98,7 @@ function Manage() {
         <h2 className="text-xl">{t('com.rules')}</h2>
         <p className="mb-3 mt-1 text-soft">{t('com.rulesHint')}</p>
         {!rules.data.length && <p>{t('com.noRules')}</p>}
-        <ul className="divide-y divide-rule border-y border-rule empty:hidden">
+        <ul className="pane divide-y divide-rule px-5 empty:hidden">
           {[...rules.data].sort((a, b) => rank(a) - rank(b)).map((r) => <li key={r.id} className="flex items-center justify-between gap-3 py-1.5"><span><bdi>{person(r.staffId)}</bdi><span className="text-soft">, <bdi>{catalog.data.services.find((s) => s.id === r.serviceId)?.name ?? t('com.allServices')}</bdi></span></span><span className="flex items-center gap-3"><strong>{r.kind === 'PERCENT' ? <Ltr>{r.value / 100}%</Ltr> : money(r.value, business.currency)}</strong><Button look="plain" onClick={() => drop.run(r.id)}>{t('common.remove')}</Button></span></li>)}
         </ul>
         <form onSubmit={(e) => save.run(values(e), e.currentTarget)} className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -143,7 +143,7 @@ export function Attendance({ staff }: { staff?: Staff[] }) {
     <section className="mt-10">
       <h2 className="mb-3 text-xl">{t('att.title')}, {t('common.today')}</h2>
       <Problem error={go.error} />
-      <ul className="divide-y divide-rule rounded-xl border border-rule bg-sheet">
+      <ul className="divide-y divide-rule pane">
         {staff.filter((s) => s.active).map((s) => (
           <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2"><span><bdi className="font-medium">{s.name}</bdi><span className="block text-soft">{q.data.filter((x) => x.staff.id === s.id && (!x.clockOut || localDate(x.clockIn, zone) === today)).reverse().map((x) => `${time(x.clockIn, zone)} – ${x.clockOut ? time(x.clockOut, zone) : '…'}`).join(', ') || '–'}</span></span>{button(s.id)}</li>
         ))}

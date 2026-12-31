@@ -111,6 +111,7 @@ export const en = {
   'nav.staff': 'Staff',
   'nav.settings': 'Settings',
   'nav.mySchedule': 'My schedule',
+  'nav.more': 'More',
   'nav.menu': 'Workspace pages',
   'trial.left': 'Free trial ends {date}',
   'trial.expired.title': 'Your free trial has ended',
