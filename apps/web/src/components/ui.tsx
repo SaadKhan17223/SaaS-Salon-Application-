@@ -1,0 +1,181 @@
+'use client';
+import Link from 'next/link';
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ComponentProps, type FormEvent, type ReactNode } from 'react';
+import type { AppointmentStatus } from '@salon/contracts';
+import { ApiError } from '@/lib/api';
+import { useI18n } from '@/lib/i18n';
+
+export const BRAND = process.env.NEXT_PUBLIC_BRAND_NAME || 'Salon Workspace';
+export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
+
+const base = 'inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-1.5 font-semibold disabled:opacity-60';
+const looks = {
+  primary: 'bg-indigo text-white hover:bg-indigo-deep',
+  quiet: 'border border-rule-strong bg-sheet hover:bg-lilac',
+  plain: 'text-indigo underline-offset-4 hover:underline px-1',
+  danger: 'border border-brick bg-sheet text-brick hover:bg-brick-tint',
+};
+type Look = keyof typeof looks;
+export function Button({ look = 'primary', busy, className, children, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { look?: Look; busy?: boolean }) {
+  return (
+    <button type="button" {...p} disabled={p.disabled || busy} aria-busy={busy || undefined} className={cx(base, looks[look], className)}>
+      {children}
+    </button>
+  );
+}
+export function LinkButton({ look = 'primary', className, ...p }: ComponentProps<typeof Link> & { look?: Look }) {
+  return <Link {...p} className={cx(base, looks[look], className)} />;
+}
+
+export function Field({ label, hint, optional, children, className }: { label: string; hint?: string; optional?: boolean; className?: string; children: (id: { id: string; 'aria-describedby'?: string }) => ReactNode }) {
+  const id = useId();
+  const { t } = useI18n();
+  return (
+    <div className={className}>
+      <label htmlFor={id} className="mb-1 block font-medium">
+        {label} {optional && <span className="font-normal text-soft">({t('common.optional')})</span>}
+      </label>
+      {children({ id, 'aria-describedby': hint ? `${id}-h` : undefined })}
+      {hint && <p id={`${id}-h`} className="mt-1 text-sm text-soft">{hint}</p>}
+    </div>
+  );
+}
+type InputProps = Omit<ComponentProps<'input'>, 'id'> & { label: string; hint?: string; optional?: boolean };
+/** Emails, phones, codes and links stay left-to-right inside Urdu screens. */
+const LTR = new Set(['email', 'tel', 'password', 'url']);
+export function Input({ label, hint, optional, className, ...p }: InputProps) {
+  return (
+    <Field label={label} hint={hint} optional={optional} className={className}>
+      {(a) => <input {...a} required={!optional} dir={LTR.has(p.type ?? '') ? 'ltr' : 'auto'} {...p} className="control" />}
+    </Field>
+  );
+}
+export function Select({ label, children, className, optional, ...p }: Omit<ComponentProps<'select'>, 'id'> & { label: string; optional?: boolean }) {
+  return (
+    <Field label={label} className={className} optional={optional}>
+      {(a) => <select {...a} {...p} className="control">{children}</select>}
+    </Field>
+  );
+}
+export function Check({ label, ...p }: Omit<ComponentProps<'input'>, 'type'> & { label: ReactNode }) {
+  return (
+    <label className="flex min-h-11 items-center gap-3">
+      <input type="checkbox" {...p} className="size-5 shrink-0 accent-indigo" />
+      <span>{label}</span>
+    </label>
+  );
+}
+
+export function Notice({ tone = 'error', children }: { tone?: 'error' | 'ok' | 'info'; children: ReactNode }) {
+  const c = { error: 'bg-brick-tint text-brick', ok: 'bg-leaf-tint text-leaf', info: 'bg-lilac text-indigo-deep' }[tone];
+  return <div role={tone === 'error' ? 'alert' : 'status'} className={cx('rounded-lg px-4 py-3', c)}>{children}</div>;
+}
+export function Problem({ error, retry }: { error: unknown; retry?: () => void }) {
+  const { errorText, t } = useI18n();
+  if (!error) return null;
+  return (
+    <Notice>
+      {errorText(error instanceof ApiError ? error.code : 'INTERNAL')}{' '}
+      {retry && <button type="button" onClick={retry} className="font-semibold underline">{t('common.retry')}</button>}
+    </Notice>
+  );
+}
+export function Loading() {
+  return <p role="status" className="py-10 text-soft">{useI18n().t('common.loading')}…</p>;
+}
+
+const tones: Record<AppointmentStatus, string> = {
+  PENDING_CONFIRMATION: 'bg-sheet border border-dashed border-rule-strong',
+  CONFIRMED: 'bg-lilac text-indigo-deep',
+  CHECKED_IN: 'bg-indigo text-white',
+  IN_PROGRESS: 'bg-gold-tint text-gold',
+  COMPLETED: 'bg-leaf-tint text-leaf',
+  CANCELLED: 'bg-paper text-soft border border-rule line-through',
+  NO_SHOW: 'bg-brick-tint text-brick',
+};
+export const statusTone = (s: AppointmentStatus) => tones[s];
+export function Status({ value }: { value: AppointmentStatus }) {
+  return <span className={cx('inline-block shrink-0 rounded px-2 py-0.5 text-sm font-medium no-underline', tones[value].replace('line-through', ''))}>{useI18n().t(`status.${value}`)}</span>;
+}
+/** Keeps phone numbers and references readable inside right-to-left text. */
+export const Ltr = ({ children }: { children: ReactNode }) => <bdi dir="ltr">{children}</bdi>;
+
+/** Runs an async action with busy and error state. */
+export function useAction<A extends unknown[]>(fn: (...a: A) => Promise<unknown>) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const run = async (...a: A) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn(...a);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { run, busy, error, clear: () => setError(null) };
+}
+export const values = (e: FormEvent<HTMLFormElement>) => {
+  e.preventDefault();
+  return new FormData(e.currentTarget);
+};
+export const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
+
+export function Dialog({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const { t } = useI18n();
+  useEffect(() => {
+    const d = ref.current!;
+    if (!d.open) d.showModal();
+    return () => d.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-label={title}
+      onCancel={(e) => { e.preventDefault(); onClose(); }}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+      className={cx('m-auto max-h-[92dvh] w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl bg-paper p-0', wide ? 'max-w-3xl' : 'max-w-xl')}
+    >
+      <div className="p-5 sm:p-7">
+        <div className="mb-5 flex items-start justify-between gap-4">
+          <h2 className="text-2xl">{title}</h2>
+          <Button look="plain" onClick={onClose}>{t('common.close')}</Button>
+        </div>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+
+export function LanguageSwitch({ signedIn = false }: { signedIn?: boolean }) {
+  const { t, locale, setLocale } = useI18n();
+  const next = locale === 'en' ? 'ur' : 'en';
+  return <Button look="plain" lang={next} onClick={() => setLocale(next, signedIn)}>{t('lang.other')}</Button>;
+}
+export function Chevron({ back }: { back?: boolean }) {
+  return (
+    <svg aria-hidden viewBox="0 0 16 16" className="flip size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d={back ? 'M10 3 5 8l5 5' : 'm6 3 5 5-5 5'} />
+    </svg>
+  );
+}
+
+/** Narrow page used by sign-in and other single-task screens. */
+export function Focused({ title, lead, children, signedIn }: { title: string; lead?: ReactNode; children: ReactNode; signedIn?: boolean }) {
+  return (
+    <div className="mx-auto flex min-h-dvh max-w-lg flex-col px-5 py-5">
+      <header className="flex items-center justify-between">
+        <Link href="/" className="font-semibold">{BRAND}</Link>
+        <LanguageSwitch signedIn={signedIn} />
+      </header>
+      <main id="main" className="py-10">
+        <h1 className="text-3xl">{title}</h1>
+        {lead && <p className="mt-2 text-soft">{lead}</p>}
+        <div className="mt-7">{children}</div>
+      </main>
+    </div>
+  );
+}

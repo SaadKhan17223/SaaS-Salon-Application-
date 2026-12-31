@@ -1,0 +1,30 @@
+# Rules for anyone changing this code
+
+Read `docs/SPEC.md` for requirements and `docs/STATUS.md` for what exists. Do not invent product rules: add an open question to `docs/STATUS.md`. Stop for human approval on payment contracts, legal or tax decisions, security-sensitive changes, production migrations and store-policy interpretation.
+
+## Tenancy
+- Touch tenant tables only inside `db.tenant(businessId, tx => ...)`. It switches PostgreSQL to `salon_app` with the business set.
+- Take `businessId` from `@Ws()`, never from a body or query. Filter by it anyway; the policy is the second lock.
+- Foreign keys between tenant tables include `business_id`.
+- A new tenant table: enable RLS, add the `tenant` policy and grants in the migration, as in `20261231000100`.
+- `@Can` is required on workspace routes. `@During` defaults to `operate`; use `always` only for status, billing, support and export.
+
+## Booking
+- `scheduling/availability.ts` is pure. Keep the clock and database out of it.
+- Weekly rules are local wall-clock minutes; everything stored is UTC. Use the branch time zone, never the server's.
+- `ACTIVE_STATUSES` must match the `appointments_no_overlap` constraint. Change both together.
+- Never remove the constraint or the retry in `AppointmentsService.book`. The availability check alone loses races.
+- Status changes go through `setStatus`, which writes the event.
+
+## Trials and subscriptions
+- `Entitlements` is the only place that decides access. Never add a second check elsewhere.
+- `trials` and other history tables reject updates in the database. An extension is a new `trial_adjustments` row.
+- Keep SaaS billing tables separate from salon customer payments.
+
+## Money and text
+- Integer minor units plus currency code. Parse and format with `parseMoney` and `formatMoney`.
+- All interface text lives in `packages/i18n`, in both languages. Errors are keyed `error.<API code>`.
+- Use logical CSS (`ms-`, `pe-`, `start-`, `text-start`). Wrap names in `<bdi>` and phone numbers or codes in `<Ltr>`. Check every screen in Urdu.
+
+## Schema changes
+- `migrate:new` creates a migration without applying it. Read the SQL: Prisma does not know about the policies, triggers and exclusion constraint, and must not drop them.

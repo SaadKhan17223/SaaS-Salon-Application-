@@ -1,0 +1,52 @@
+@import 'tailwindcss';
+
+/* Design tokens. Warm off-white surfaces, restrained indigo, gold only for work in progress. */
+@theme {
+  --color-paper: #fbf9f6;
+  --color-sheet: #ffffff;
+  --color-rule: #e6e1da;
+  --color-rule-strong: #8d8697;
+  --color-ink: #241d3b;
+  --color-soft: #625a76;
+  --color-indigo: #4a3a9b;
+  --color-indigo-deep: #392c7c;
+  --color-lilac: #ebe7f8;
+  --color-gold: #8a6215;
+  --color-gold-tint: #f8ecd0;
+  --color-leaf: #2c6a4c;
+  --color-leaf-tint: #e0efe5;
+  --color-brick: #a3303a;
+  --color-brick-tint: #f9e6e6;
+
+  --font-sans: 'Schibsted Grotesk Variable', 'Noto Naskh Arabic Variable', system-ui, sans-serif;
+  --font-display: 'Schibsted Grotesk Variable', 'Noto Nastaliq Urdu', system-ui, sans-serif;
+  --radius-control: 0.5rem;
+}
+
+@layer base {
+  html { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-sans); -webkit-text-size-adjust: 100%; }
+  body { min-height: 100dvh; }
+  /* Urdu needs more height than Latin at the same size: Naskh a little, Nastaliq a lot. */
+  html[lang='ur'] body { line-height: 1.8; }
+  h1, h2 { font-family: var(--font-display); font-weight: 650; letter-spacing: -0.015em; text-wrap: balance; }
+  html[lang='ur'] :is(h1, h2) { letter-spacing: 0; line-height: 1.9 !important; font-weight: 600; }
+  :focus-visible { outline: 2px solid var(--color-indigo); outline-offset: 2px; border-radius: 4px; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  dialog { color: inherit; }
+  dialog::backdrop { background: rgb(36 29 59 / 0.45); }
+  @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+}
+
+@layer components {
+  .control {
+    width: 100%; min-height: 2.75rem; padding: 0.4rem 0.75rem; background: var(--color-sheet);
+    border: 1px solid var(--color-rule-strong); border-radius: var(--radius-control); font-size: 1rem;
+  }
+  .control:disabled { background: var(--color-paper); color: var(--color-soft); }
+  /* Names keep their own direction but line up with the page, so an English name in an Urdu list stays on the right. */
+  [dir='rtl'] :is(bdi, [dir='auto']) { text-align: right; }
+  html[dir='ltr'] :is(bdi, [dir='auto']) { text-align: left; }
+  /* Chevrons and arrows point along the reading direction. */
+  [dir='rtl'] .flip { transform: scaleX(-1); }
+}

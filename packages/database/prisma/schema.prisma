@@ -1,0 +1,481 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum BusinessType {
+  BEAUTY_SALON
+  BARBER_SHOP
+}
+
+enum BusinessStatus {
+  DRAFT
+  ACTIVE
+  SUSPENDED
+}
+
+enum MemberRole {
+  OWNER
+  MANAGER
+  RECEPTIONIST
+  STAFF
+}
+
+enum UserTokenKind {
+  EMAIL_VERIFY
+  PASSWORD_RESET
+}
+
+enum AppointmentStatus {
+  PENDING_CONFIRMATION
+  CONFIRMED
+  CHECKED_IN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum AppointmentSource {
+  ONLINE
+  FRONT_DESK
+  WALK_IN
+}
+
+enum ActorKind {
+  USER
+  CUSTOMER
+  SYSTEM
+}
+
+// ---------- Identity (global) ----------
+
+model User {
+  id              String       @id @default(uuid()) @db.Uuid
+  email           String       @unique
+  phone           String?
+  name            String
+  passwordHash    String       @map("password_hash")
+  locale          String       @default("en")
+  emailVerifiedAt DateTime?    @map("email_verified_at") @db.Timestamptz(3)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  sessions        Session[]
+  tokens          UserToken[]
+  memberships     Membership[]
+
+  @@map("users")
+}
+
+model Session {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  userAgent  String?   @map("user_agent")
+  ip         String?
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastSeenAt DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model UserToken {
+  id        String        @id @default(uuid()) @db.Uuid
+  userId    String        @map("user_id") @db.Uuid
+  kind      UserTokenKind
+  tokenHash String        @map("token_hash")
+  attempts  Int           @default(0)
+  expiresAt DateTime      @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime?     @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, kind])
+  @@index([tokenHash])
+  @@map("user_tokens")
+}
+
+// ---------- Tenancy ----------
+
+model Business {
+  id              String         @id @default(uuid()) @db.Uuid
+  slug            String         @unique
+  name            String
+  type            BusinessType
+  country         String
+  timezone        String
+  currency        String
+  locale          String         @default("en")
+  phone           String
+  status          BusinessStatus @default(DRAFT)
+  activatedAt     DateTime?      @map("activated_at") @db.Timestamptz(3)
+  autoConfirm     Boolean        @default(true) @map("auto_confirm")
+  slotStepMin     Int            @default(15) @map("slot_step_min")
+  minLeadMin      Int            @default(60) @map("min_lead_min")
+  maxAdvanceDays  Int            @default(60) @map("max_advance_days")
+  cancelWindowMin Int            @default(120) @map("cancel_window_min")
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  memberships     Membership[]
+  invitations     Invitation[]
+  branches        Branch[]
+  trial           Trial?
+
+  @@map("businesses")
+}
+
+model Membership {
+  id          String        @id @default(uuid()) @db.Uuid
+  businessId  String        @map("business_id") @db.Uuid
+  userId      String        @map("user_id") @db.Uuid
+  role        MemberRole
+  // Only read for MANAGER: the subset of permissions the owner chose.
+  permissions String[]
+  active      Boolean       @default(true)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  business    Business      @relation(fields: [businessId], references: [id])
+  user        User          @relation(fields: [userId], references: [id])
+  staff       StaffProfile?
+
+  @@unique([businessId, userId])
+  @@unique([businessId, id])
+  @@index([userId])
+  @@map("memberships")
+}
+
+model Invitation {
+  id          String        @id @default(uuid()) @db.Uuid
+  businessId  String        @map("business_id") @db.Uuid
+  email       String
+  role        MemberRole
+  permissions String[]
+  staffId     String?       @map("staff_id") @db.Uuid
+  tokenHash   String        @unique @map("token_hash")
+  invitedById String        @map("invited_by_id") @db.Uuid
+  expiresAt   DateTime      @map("expires_at") @db.Timestamptz(3)
+  acceptedAt  DateTime?     @map("accepted_at") @db.Timestamptz(3)
+  revokedAt   DateTime?     @map("revoked_at") @db.Timestamptz(3)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  business    Business      @relation(fields: [businessId], references: [id])
+  staff       StaffProfile? @relation(fields: [businessId, staffId], references: [businessId, id], onDelete: Restrict)
+
+  @@index([businessId])
+  @@map("invitations")
+}
+
+/// Original grant. A database trigger rejects every UPDATE and DELETE.
+model Trial {
+  id          String   @id @default(uuid()) @db.Uuid
+  businessId  String   @unique @map("business_id") @db.Uuid
+  identityKey String   @unique @map("identity_key")
+  startedAt   DateTime @map("started_at") @db.Timestamptz(3)
+  expiresAt   DateTime @map("expires_at") @db.Timestamptz(3)
+  business    Business @relation(fields: [businessId], references: [id])
+
+  @@map("trials")
+}
+
+/// Extensions are appended here; the original trial is never rewritten.
+model TrialAdjustment {
+  id           String   @id @default(uuid()) @db.Uuid
+  businessId   String   @map("business_id") @db.Uuid
+  newExpiresAt DateTime @map("new_expires_at") @db.Timestamptz(3)
+  reason       String
+  actorId      String   @map("actor_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([businessId])
+  @@map("trial_adjustments")
+}
+
+model Branch {
+  id           String         @id @default(uuid()) @db.Uuid
+  businessId   String         @map("business_id") @db.Uuid
+  name         String
+  address      String?
+  city         String?
+  phone        String?
+  timezone     String
+  active       Boolean        @default(true)
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  business     Business       @relation(fields: [businessId], references: [id])
+  hours        BusinessHour[]
+  holidays     Holiday[]
+  staff        StaffProfile[]
+  appointments Appointment[]
+
+  @@unique([businessId, id])
+  @@map("branches")
+}
+
+// ---------- Scheduling ----------
+// weekday follows ISO: 1 = Monday ... 7 = Sunday. Minutes are local wall-clock minutes from midnight.
+
+model BusinessHour {
+  id         String @id @default(uuid()) @db.Uuid
+  businessId String @map("business_id") @db.Uuid
+  branchId   String @map("branch_id") @db.Uuid
+  weekday    Int
+  startMin   Int    @map("start_min")
+  endMin     Int    @map("end_min")
+  branch     Branch @relation(fields: [businessId, branchId], references: [businessId, id])
+
+  @@index([businessId, branchId])
+  @@map("business_hours")
+}
+
+model Holiday {
+  id         String   @id @default(uuid()) @db.Uuid
+  businessId String   @map("business_id") @db.Uuid
+  branchId   String   @map("branch_id") @db.Uuid
+  date       DateTime @db.Date
+  name       String
+  branch     Branch   @relation(fields: [businessId, branchId], references: [businessId, id])
+
+  @@unique([branchId, date])
+  @@index([businessId, branchId])
+  @@map("holidays")
+}
+
+model ServiceCategory {
+  id         String    @id @default(uuid()) @db.Uuid
+  businessId String    @map("business_id") @db.Uuid
+  name       String
+  nameUr     String?   @map("name_ur")
+  sortOrder  Int       @default(0) @map("sort_order")
+  services   Service[]
+
+  @@unique([businessId, id])
+  @@unique([businessId, name])
+  @@map("service_categories")
+}
+
+model Service {
+  id           String           @id @default(uuid()) @db.Uuid
+  businessId   String           @map("business_id") @db.Uuid
+  categoryId   String?          @map("category_id") @db.Uuid
+  name         String
+  nameUr       String?          @map("name_ur")
+  description  String?
+  durationMin  Int              @map("duration_min")
+  bufferMin    Int              @default(0) @map("buffer_min")
+  priceMinor   Int              @map("price_minor")
+  currency     String
+  visible      Boolean          @default(true)
+  active       Boolean          @default(true)
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  category     ServiceCategory? @relation(fields: [businessId, categoryId], references: [businessId, id], onDelete: Restrict)
+  staff        StaffService[]
+  appointments Appointment[]
+
+  @@unique([businessId, id])
+  @@map("services")
+}
+
+model StaffProfile {
+  id           String         @id @default(uuid()) @db.Uuid
+  businessId   String         @map("business_id") @db.Uuid
+  branchId     String         @map("branch_id") @db.Uuid
+  membershipId String?        @map("membership_id") @db.Uuid
+  name         String
+  title        String?
+  active       Boolean        @default(true)
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  branch       Branch         @relation(fields: [businessId, branchId], references: [businessId, id])
+  membership   Membership?    @relation(fields: [businessId, membershipId], references: [businessId, id], onDelete: Restrict)
+  services     StaffService[]
+  shifts       StaffShift[]
+  breaks       StaffBreak[]
+  leaves       StaffLeave[]
+  appointments Appointment[]
+  invitations  Invitation[]
+
+  @@unique([businessId, id])
+  @@unique([businessId, membershipId])
+  @@map("staff_profiles")
+}
+
+model StaffService {
+  businessId String       @map("business_id") @db.Uuid
+  staffId    String       @map("staff_id") @db.Uuid
+  serviceId  String       @map("service_id") @db.Uuid
+  staff      StaffProfile @relation(fields: [businessId, staffId], references: [businessId, id])
+  service    Service      @relation(fields: [businessId, serviceId], references: [businessId, id])
+
+  @@id([staffId, serviceId])
+  @@index([businessId, serviceId])
+  @@map("staff_services")
+}
+
+model StaffShift {
+  id         String       @id @default(uuid()) @db.Uuid
+  businessId String       @map("business_id") @db.Uuid
+  staffId    String       @map("staff_id") @db.Uuid
+  weekday    Int
+  startMin   Int          @map("start_min")
+  endMin     Int          @map("end_min")
+  staff      StaffProfile @relation(fields: [businessId, staffId], references: [businessId, id])
+
+  @@index([businessId, staffId])
+  @@map("staff_shifts")
+}
+
+model StaffBreak {
+  id         String       @id @default(uuid()) @db.Uuid
+  businessId String       @map("business_id") @db.Uuid
+  staffId    String       @map("staff_id") @db.Uuid
+  weekday    Int
+  startMin   Int          @map("start_min")
+  endMin     Int          @map("end_min")
+  staff      StaffProfile @relation(fields: [businessId, staffId], references: [businessId, id])
+
+  @@index([businessId, staffId])
+  @@map("staff_breaks")
+}
+
+model StaffLeave {
+  id         String       @id @default(uuid()) @db.Uuid
+  businessId String       @map("business_id") @db.Uuid
+  staffId    String       @map("staff_id") @db.Uuid
+  startsAt   DateTime     @map("starts_at") @db.Timestamptz(3)
+  endsAt     DateTime     @map("ends_at") @db.Timestamptz(3)
+  reason     String?
+  staff      StaffProfile @relation(fields: [businessId, staffId], references: [businessId, id])
+
+  @@index([businessId, staffId, startsAt])
+  @@map("staff_leaves")
+}
+
+// ---------- CRM ----------
+
+model Customer {
+  id           String            @id @default(uuid()) @db.Uuid
+  businessId   String            @map("business_id") @db.Uuid
+  name         String
+  phone        String?
+  email        String?
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  notes        CustomerNote[]
+  consents     CustomerConsent[]
+  appointments Appointment[]
+
+  @@unique([businessId, id])
+  @@index([businessId, phone])
+  @@index([businessId, name])
+  @@map("customers")
+}
+
+model CustomerNote {
+  id         String   @id @default(uuid()) @db.Uuid
+  businessId String   @map("business_id") @db.Uuid
+  customerId String   @map("customer_id") @db.Uuid
+  authorId   String   @map("author_id") @db.Uuid
+  authorName String   @map("author_name")
+  body       String
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  customer   Customer @relation(fields: [businessId, customerId], references: [businessId, id])
+
+  @@index([businessId, customerId])
+  @@map("customer_notes")
+}
+
+/// Append-only history; the latest row per channel is the current consent.
+model CustomerConsent {
+  id         String   @id @default(uuid()) @db.Uuid
+  businessId String   @map("business_id") @db.Uuid
+  customerId String   @map("customer_id") @db.Uuid
+  channel    String
+  granted    Boolean
+  source     String
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  customer   Customer @relation(fields: [businessId, customerId], references: [businessId, id])
+
+  @@index([businessId, customerId])
+  @@map("customer_consents")
+}
+
+// ---------- Appointments ----------
+
+model Appointment {
+  id              String             @id @default(uuid()) @db.Uuid
+  businessId      String             @map("business_id") @db.Uuid
+  branchId        String             @map("branch_id") @db.Uuid
+  customerId      String             @map("customer_id") @db.Uuid
+  staffId         String             @map("staff_id") @db.Uuid
+  serviceId       String             @map("service_id") @db.Uuid
+  reference       String
+  source          AppointmentSource
+  status          AppointmentStatus
+  startsAt        DateTime           @map("starts_at") @db.Timestamptz(3)
+  endsAt          DateTime           @map("ends_at") @db.Timestamptz(3)
+  /// endsAt plus the service buffer. The no-overlap constraint covers [startsAt, blockedUntil).
+  blockedUntil    DateTime           @map("blocked_until") @db.Timestamptz(3)
+  // Snapshots: later catalogue edits must not change history.
+  serviceName     String             @map("service_name")
+  priceMinor      Int                @map("price_minor")
+  currency        String
+  notes           String?
+  idempotencyKey  String?            @map("idempotency_key")
+  idempotencyHash String?            @map("idempotency_hash")
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  branch          Branch             @relation(fields: [businessId, branchId], references: [businessId, id])
+  customer        Customer           @relation(fields: [businessId, customerId], references: [businessId, id])
+  staff           StaffProfile       @relation(fields: [businessId, staffId], references: [businessId, id])
+  service         Service            @relation(fields: [businessId, serviceId], references: [businessId, id])
+  events          AppointmentEvent[]
+
+  @@unique([businessId, id])
+  @@unique([businessId, reference])
+  @@unique([businessId, idempotencyKey])
+  @@index([businessId, startsAt])
+  @@index([businessId, customerId])
+  @@map("appointments")
+}
+
+/// Append-only.
+model AppointmentEvent {
+  id            String             @id @default(uuid()) @db.Uuid
+  businessId    String             @map("business_id") @db.Uuid
+  appointmentId String             @map("appointment_id") @db.Uuid
+  type          String
+  fromStatus    AppointmentStatus?
+  toStatus      AppointmentStatus?
+  actorKind     ActorKind
+  actorId       String?            @map("actor_id") @db.Uuid
+  actorName     String?            @map("actor_name")
+  reason        String?
+  data          Json?
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  appointment   Appointment        @relation(fields: [businessId, appointmentId], references: [businessId, id])
+
+  @@index([businessId, appointmentId])
+  @@map("appointment_events")
+}
+
+// ---------- Platform ----------
+
+/// Append-only.
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  businessId String?  @map("business_id") @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  action     String
+  resource   String
+  resourceId String?  @map("resource_id")
+  reason     String?
+  before     Json?
+  after      Json?
+  requestId  String?  @map("request_id")
+  channel    String   @default("web")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([businessId, createdAt])
+  @@map("audit_logs")
+}

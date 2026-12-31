@@ -1,0 +1,35 @@
+{
+  "name": "salon-saas",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test --concurrency=1",
+    "dev": "turbo run dev",
+    "db:migrate": "pnpm --filter @salon/database migrate",
+    "db:seed": "pnpm --filter @salon/api seed"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "turbo": "^2.5.0",
+    "typescript": "~5.9.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@prisma/client",
+      "@prisma/engines",
+      "prisma",
+      "esbuild",
+      "@swc/core",
+      "sharp"
+    ],
+    "overrides": {
+      "deepmerge-ts@<8.0.0": "^8.0.0",
+      "effect@<=3.22.0": "^3.22.1"
+    }
+  }
+}
