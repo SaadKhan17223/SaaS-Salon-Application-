@@ -1,5 +1,6 @@
-import { QueuePage } from '@/components/queue';
+import { redirect } from 'next/navigation';
 
-export default function Page() {
-  return <QueuePage />;
+/** An older address that people may have saved. */
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+  redirect(`/app/${(await params).id}`);
 }

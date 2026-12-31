@@ -7,9 +7,9 @@ import { api, ApiError } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import type { Appointment } from '@/lib/types';
 import { useFragment } from './account';
-import { AppointmentDialog, localDate } from './appointments';
-import { Button, cx, Focused, Input, Loading, Ltr, Names, Problem, Select, str, useAction, values } from './ui';
-import { PageHead, useWorkspace } from './workspace';
+import { AppointmentDialog, localDate, useVisitStatus } from './appointments';
+import { Button, Chips, cx, Focused, Input, Loading, Ltr, More, Names, Pills, Problem, str, useAction, values } from './ui';
+import { MoneyTabs, useWorkspace } from './workspace';
 
 interface Payment { id: string; method: PaymentMethod; amountMinor: number; reference: string | null; actorName: string; createdAt: string; refunds: { id: string; amountMinor: number; reason: string; createdAt: string }[] }
 type Money = MoneySummary & { currency: string; discountReason: string | null; receipt: string; payments: Payment[] };
@@ -24,98 +24,139 @@ function amountOf(f: FormData, key: string, currency: string): number {
   return n;
 }
 
-/** The bill of one visit, inside the appointment window. */
-export function MoneyPanel({ a }: { a: Appointment }) {
+function useMoney(id: string) {
+  const { base, business } = useWorkspace();
+  const qc = useQueryClient();
+  return {
+    q: useQuery({ queryKey: ['appts', business.id, 'money', id], queryFn: () => api<Money>(`${base}/appointments/${id}/money`) }),
+    refresh: () => qc.invalidateQueries({ predicate: (x) => ['appts', 'queue', 'commission', 'payments', 'reports', 'customers'].includes(String(x.queryKey[0])) }),
+  };
+}
+
+/** Finish a visit and take the money in one step. The amount and the usual method are already filled in. */
+export function Checkout({ a, onBack, onDone }: { a: Appointment; onBack: () => void; onDone: () => void }) {
+  const { t, money } = useI18n();
+  const { base, business, can } = useWorkspace();
+  const setStatus = useVisitStatus();
+  const { q, refresh } = useMoney(a.id);
+  const [method, setMethod] = useState<PaymentMethod>(business.paymentMethods[0]!);
+  const [amount, setAmount] = useState('');
+  const [discount, setDiscount] = useState<string | null>(null);
+  const [why, setWhy] = useState('');
+  const [reference, setReference] = useState('');
+  const sent = useRef({ key: '', body: '' });
+  const m = q.data;
+  const finishing = a.status === 'IN_PROGRESS';
+  const c = a.currency;
+  // An empty discount field means the saved one stays.
+  const less = discount === null || !m ? (m?.discountMinor ?? 0) : discount.trim() === '' ? 0 : parseMoney(discount, c);
+  const balance = m && less !== null ? Math.max(0, m.priceMinor - less - m.netMinor) : 0;
+  const pays = amount.trim() === '' ? balance : parseMoney(amount, c);
+  const go = useAction(async (pay: boolean) => {
+    if (less === null || (pay && pays === null)) throw new ApiError(400, 'VALIDATION');
+    if (m && less !== m.discountMinor) {
+      if (why.trim().length < 3) throw new ApiError(400, 'REASON_NEEDED');
+      await api(`${base}/appointments/${a.id}/discount`, { method: 'PUT', body: { discountMinor: less, reason: why.trim() } });
+      await refresh();
+    }
+    if (finishing) await setStatus(a, 'COMPLETED');
+    if (pay && pays) {
+      const body = { payments: [{ method, amountMinor: pays, reference }] };
+      const text = JSON.stringify(body);
+      if (sent.current.body !== text) sent.current = { key: crypto.randomUUID(), body: text };
+      await api(`${base}/appointments/${a.id}/payments`, { body, key: sent.current.key });
+    }
+    await refresh();
+    onDone();
+  });
+  if (!m) return q.error ? <Problem error={q.error} /> : <Loading />;
+  const usual = m.discountMinor === 0 && !m.payments.length;
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); go.run(balance > 0); }} className="grid gap-6">
+      <div>
+        <p className="-mt-3 text-soft"><Names list={a.services.map((s) => s.serviceName)} /></p>
+        <p className="mt-3 text-5xl font-semibold tracking-tight" role="status">{money(balance, c)}</p>
+        {!usual || less ? <p className="mt-1 text-soft">{t('pay.of', { total: money(m.priceMinor, c) })}{!!less && <>, {t('pay.discount')} {money(less, c)}</>}{m.netMinor > 0 && <>, {t('pay.already', { amount: money(m.netMinor, c) })}</>}</p> : null}
+      </div>
+      {balance > 0 && <section className="grid gap-2"><h3 className="font-medium">{t('pay.how')}</h3><Chips label={t('pay.how')} value={method} onChange={setMethod} options={business.paymentMethods.map((x) => [x, t(`method.${x}`)] as const)} /></section>}
+      <More label={t('pay.options')} open={go.error instanceof ApiError && go.error.code === 'REASON_NEEDED'}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {can('payments.refund') && <><Input label={`${t('pay.discount')} (${c})`} optional inputMode="decimal" dir="ltr" value={discount ?? (m.discountMinor ? toText(m.discountMinor, c) : '')} onChange={(e) => setDiscount(e.target.value)} /><Input label={t('pay.why')} optional value={why} onChange={(e) => setWhy(e.target.value)} maxLength={300} /></>}
+          {balance > 0 && <><Input label={t('pay.received.part', { currency: c })} hint={t('pay.partHint')} optional inputMode="decimal" dir="ltr" placeholder={toText(balance, c)} value={amount} onChange={(e) => setAmount(e.target.value)} />{method !== 'CASH' && <Input label={t('pay.reference')} optional dir="ltr" value={reference} onChange={(e) => setReference(e.target.value)} maxLength={100} />}</>}
+        </div>
+      </More>
+      <Problem error={go.error} />
+      <div className="grid gap-2">
+        <Button type="submit" className="text-lg" busy={go.busy}>{balance > 0 ? t('pay.got', { amount: money(pays ?? 0, c) }) : t(finishing ? 'visit.finish' : 'common.save')}</Button>
+        {finishing && balance > 0 ? <Button look="plain" busy={go.busy} onClick={() => go.run(false)}>{t('pay.later')}</Button> : <Button look="plain" onClick={onBack}>{t('common.back')}</Button>}
+      </div>
+    </form>
+  );
+}
+
+/** What has been paid so far, shown inside the visit. Hidden until there is something to say. */
+export function Bill({ a, onPay }: { a: Appointment; onPay: () => void }) {
   const { t, money, dateTime } = useI18n();
   const { base, business, can } = useWorkspace();
-  const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['appts', business.id, 'money', a.id], queryFn: () => api<Money>(`${base}/appointments/${a.id}/money`) });
-  const [mode, setMode] = useState<'pay' | 'discount' | { refund: Payment } | null>(null);
+  const { q, refresh } = useMoney(a.id);
+  const [refund, setRefund] = useState<Payment | null>(null);
   const key = useRef('');
-  const open = (m: typeof mode) => { key.current = crypto.randomUUID(); setMode(m); go.clear(); };
-  const go = useAction(async (path: string, o: { method?: string; body: () => object }) => {
-    await api(`${base}${path}`, { method: o.method, body: o.body(), key: key.current });
-    setMode(null);
-    await qc.invalidateQueries({ predicate: (x) => ['appts', 'commission', 'payments', 'reports', 'customers'].includes(String(x.queryKey[0])) });
+  const go = useAction(async (f: FormData) => {
+    await api(`${base}/payments/${refund!.id}/refunds`, { body: { amountMinor: amountOf(f, 'amount', a.currency), reason: str(f, 'reason') }, key: key.current });
+    setRefund(null);
+    await refresh();
   });
   const m = q.data;
   if (!m) return q.error ? <Problem error={q.error} /> : null;
   const c = m.currency;
-  const payable = m.balanceMinor > 0 && a.status !== 'CANCELLED' && a.status !== 'NO_SHOW';
+  if (a.status !== 'COMPLETED' && !m.payments.length && !m.discountMinor) return null;
   const left = (p: Payment) => p.amountMinor - p.refunds.reduce((n, r) => n + r.amountMinor, 0);
+  const payable = m.balanceMinor > 0 && a.status !== 'CANCELLED' && a.status !== 'NO_SHOW';
   return (
-    <section className="pane grid gap-3 px-5 py-4" aria-label={t('pay.title')}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="font-semibold">{t('pay.title')}</h3>
-        <span className={cx('rounded-full px-2.5 py-0.5 text-sm font-medium', m.state === 'PAID' ? 'bg-leaf-tint text-leaf' : m.state === 'REFUNDED' ? 'bg-brick-tint text-brick' : 'bg-gold-tint text-gold')}>{t(`pay.state.${m.state}`)}</span>
-      </div>
+    <section className="grid gap-3" aria-label={t('pay.title')}>
+      <p className={cx('flex items-center justify-between gap-3 rounded-2xl px-4 py-3 text-lg font-semibold', m.state === 'PAID' ? 'bg-leaf-tint text-leaf' : m.state === 'REFUNDED' ? 'bg-brick-tint text-brick' : 'bg-gold-tint text-gold')}><span>{t(`pay.state.${m.state}`)}</span><span>{m.balanceMinor > 0 && m.state !== 'REFUNDED' ? t('pay.toPay', { amount: money(m.balanceMinor, c) }) : money(m.netMinor, c)}</span></p>
+      {payable && can('payments.write') && a.status === 'COMPLETED' && <Button className="w-full text-lg" onClick={onPay}>{t('pay.take')}</Button>}
       {(m.discountMinor > 0 || m.payments.length > 0) && (
         <ul className="grid gap-1.5">
           {m.discountMinor > 0 && <li className="flex justify-between gap-3"><span>{t('pay.discount')} <bdi className="text-soft">{m.discountReason}</bdi></span><Ltr>−{money(m.discountMinor, c)}</Ltr></li>}
           {m.payments.map((p) => (
             <li key={p.id}>
-              <div className="flex items-center justify-between gap-3"><span>{t(`method.${p.method}`)}{p.reference && <span className="text-soft"> <Ltr>{p.reference}</Ltr></span>}<span className="block text-sm text-soft">{dateTime(p.createdAt, business.timezone)}, <bdi>{p.actorName}</bdi></span></span><span className="flex items-center gap-2"><span>{money(p.amountMinor, c)}</span>{can('payments.refund') && left(p) > 0 && <Button look="plain" onClick={() => open({ refund: p })}>{t('pay.refund')}</Button>}</span></div>
+              <div className="flex items-center justify-between gap-3"><span>{t(`method.${p.method}`)}{p.reference && <span className="text-soft"> <Ltr>{p.reference}</Ltr></span>}<span className="block text-sm text-soft">{dateTime(p.createdAt, business.timezone)}, <bdi>{p.actorName}</bdi></span></span><span className="flex items-center gap-2"><span>{money(p.amountMinor, c)}</span>{can('payments.refund') && left(p) > 0 && <Button look="plain" onClick={() => { key.current = crypto.randomUUID(); go.clear(); setRefund(p); }}>{t('pay.refund')}</Button>}</span></div>
               {p.refunds.map((r) => <div key={r.id} className="flex justify-between gap-3 text-brick"><span>{t('pay.refunded')} <bdi>{r.reason}</bdi></span><Ltr>−{money(r.amountMinor, c)}</Ltr></div>)}
             </li>
           ))}
         </ul>
       )}
-      <p className="flex justify-between gap-3 text-lg font-semibold"><span>{t(m.balanceMinor > 0 ? 'pay.balance' : 'pay.received')}</span><span>{money(m.balanceMinor > 0 ? m.balanceMinor : m.netMinor, c)}</span></p>
-      {mode === 'pay' && (
-        <form onSubmit={(e) => { const f = values(e); go.run(`/appointments/${a.id}/payments`, { body: () => ({ payments: [{ method: str(f, 'method'), amountMinor: amountOf(f, 'amount', c), reference: str(f, 'reference') }] }) }); }} className="grid gap-3 sm:grid-cols-2">
-          <Select label={t('pay.method')} name="method">{business.paymentMethods.map((x) => <option key={x} value={x}>{t(`method.${x}`)}</option>)}</Select>
-          <Input label={t('pay.amount', { currency: c })} name="amount" inputMode="decimal" dir="ltr" defaultValue={toText(m.balanceMinor, c)} />
-          <Input className="sm:col-span-2" label={t('pay.reference')} name="reference" optional maxLength={100} dir="ltr" />
-          <div className="flex gap-2 sm:col-span-2"><Button type="submit" busy={go.busy}>{t('pay.record')}</Button><Button look="plain" onClick={() => setMode(null)}>{t('common.back')}</Button></div>
-        </form>
-      )}
-      {mode === 'discount' && (
-        <form onSubmit={(e) => { const f = values(e); go.run(`/appointments/${a.id}/discount`, { method: 'PUT', body: () => ({ discountMinor: amountOf(f, 'amount', c), reason: str(f, 'reason') }) }); }} className="grid gap-3 sm:grid-cols-2">
-          <Input label={t('pay.amount', { currency: c })} name="amount" inputMode="decimal" dir="ltr" defaultValue={toText(m.discountMinor, c)} />
-          <Input label={t('appt.reason')} name="reason" minLength={3} maxLength={300} defaultValue={m.discountReason ?? ''} />
-          <div className="flex gap-2 sm:col-span-2"><Button type="submit" busy={go.busy}>{t('pay.setDiscount')}</Button><Button look="plain" onClick={() => setMode(null)}>{t('common.back')}</Button></div>
-        </form>
-      )}
-      {mode && typeof mode === 'object' && (
-        <form onSubmit={(e) => { const f = values(e); go.run(`/payments/${mode.refund.id}/refunds`, { body: () => ({ amountMinor: amountOf(f, 'amount', c), reason: str(f, 'reason') }) }); }} className="grid gap-3 sm:grid-cols-2">
-          <Input label={t('pay.amount', { currency: c })} name="amount" inputMode="decimal" dir="ltr" defaultValue={toText(left(mode.refund), c)} />
+      {refund && (
+        <form key={refund.id} onSubmit={(e) => go.run(values(e))} className="grid gap-3 sm:grid-cols-2">
+          <Input label={t('pay.amount', { currency: c })} name="amount" inputMode="decimal" dir="ltr" defaultValue={toText(left(refund), c)} />
           <Input label={t('appt.reason')} name="reason" minLength={3} maxLength={300} />
-          <div className="flex gap-2 sm:col-span-2"><Button type="submit" look="danger" busy={go.busy}>{t('pay.giveRefund')}</Button><Button look="plain" onClick={() => setMode(null)}>{t('common.back')}</Button></div>
+          <div className="flex gap-2 sm:col-span-2"><Button type="submit" look="danger" busy={go.busy}>{t('pay.giveRefund')}</Button><Button look="plain" onClick={() => setRefund(null)}>{t('common.back')}</Button></div>
         </form>
       )}
       <Problem error={go.error} />
-      {!mode && (
-        <div className="flex flex-wrap items-center gap-2">
-          {payable && can('payments.write') && <Button onClick={() => open('pay')}>{t('pay.take')}</Button>}
-          {payable && can('payments.refund') && <Button look="quiet" onClick={() => open('discount')}>{t('pay.discount')}</Button>}
-          {m.payments.length > 0 && <a href={`/receipt#${m.receipt}`} target="_blank" rel="noreferrer" className="px-2 font-semibold text-indigo underline">{t('pay.receipt')}</a>}
-        </div>
-      )}
+      {m.payments.length > 0 && !refund && <a href={`/receipt#${m.receipt}`} target="_blank" rel="noreferrer" className="w-fit font-semibold text-indigo underline">{t('pay.receipt')}</a>}
     </section>
   );
 }
 
-function Range({ from, to, today, set }: { from: string; to: string; today: string; set: (f: string, t: string) => void }) {
+type Span = 'today' | 'week' | 'month' | 'other';
+/** The same choice of dates on every money page. Exact dates appear only when asked for. */
+export function useRange(start: Exclude<Span, 'other'> = 'today') {
+  const { business } = useWorkspace();
   const { t } = useI18n();
+  const today = localDate(new Date(), business.timezone);
   const d = DateTime.fromISO(today);
-  const quick = [['range.today', today, today], ['range.week', d.startOf('week').toISODate()!, today], ['range.month', d.startOf('month').toISODate()!, today]] as const;
-  return (
-    <div className="mb-6 flex flex-wrap items-end gap-x-4 gap-y-3">
-      <div className="flex rounded-full bg-white/60 p-1 shadow-[inset_0_0_0_1px_rgb(36_29_59/0.12)]">
-        {quick.map(([k, f, x]) => <button key={k} type="button" aria-pressed={from === f && to === x} onClick={() => set(f, x)} className={cx('min-h-9 rounded-full px-4 transition-colors', from === f && to === x && 'bg-indigo font-semibold text-white')}>{t(k)}</button>)}
-      </div>
-      <div className="flex w-full gap-3 sm:w-auto">
-      <Input label={t('com.from')} type="date" value={from} max={to} onChange={(e) => e.target.value && set(e.target.value, to)} className="min-w-0 flex-1 sm:w-42" />
-      <Input label={t('com.to')} type="date" value={to} min={from} onChange={(e) => e.target.value && set(from, e.target.value)} className="min-w-0 flex-1 sm:w-42" />
-      </div>
+  const first = { today, week: d.startOf('week').toISODate()!, month: d.startOf('month').toISODate()! };
+  const [span, setSpan] = useState<Span>(start);
+  const [[from, to], setRange] = useState([first[start], today]);
+  const picker = (
+    <div className="mb-6 grid gap-3">
+      <Pills label={t('range.label')} value={span} onChange={(s) => { setSpan(s); if (s !== 'other') setRange([first[s], today]); }} options={[['today', t('range.today')], ['week', t('range.week')], ['month', t('range.month')], ['other', t('range.other')]]} />
+      {span === 'other' && <div className="flex gap-3"><Input label={t('com.from')} type="date" value={from} max={to} onChange={(e) => e.target.value && setRange([e.target.value, to])} className="min-w-0 flex-1 sm:max-w-44" /><Input label={t('com.to')} type="date" value={to} min={from} onChange={(e) => e.target.value && setRange([from, e.target.value])} className="min-w-0 flex-1 sm:max-w-44" /></div>}
     </div>
   );
-}
-function useRange(start: 'day' | 'week' = 'day') {
-  const { business } = useWorkspace();
-  const today = localDate(new Date(), business.timezone);
-  const [[from, to], setRange] = useState([start === 'day' ? today : DateTime.fromISO(today).startOf('week').toISODate()!, today]);
-  return { from, to, today, set: (f: string, x: string) => setRange([f, x]), query: new URLSearchParams({ from, to }).toString(), valid: from <= to };
+  return { from, to, picker, query: new URLSearchParams({ from, to }).toString(), valid: from <= to };
 }
 
 interface Till { currency: string; totals: { method: PaymentMethod; paid: number; refunded: number }[]; rows: { id: string; kind: 'PAYMENT' | 'REFUND'; method: PaymentMethod; amountMinor: number; reference: string | null; reason: string | null; by: string; at: string; appointment: { id: string; reference: string; customer: { name: string } } }[] }
@@ -129,8 +170,8 @@ export function PaymentsPage() {
   const net = q.data?.totals.reduce((n, x) => n + x.paid - x.refunded, 0) ?? 0;
   return (
     <>
-      <PageHead title={t('nav.payments')} />
-      <Range {...r} />
+      <MoneyTabs />
+      {r.picker}
       <Problem error={q.error} retry={() => q.refetch()} />
       {!q.data ? !q.error && <Loading /> : (
         <>
@@ -224,8 +265,8 @@ export function ReportsPage() {
   const share = (n: number) => (visits ? `${Math.round((n / visits) * 100)}%` : '–');
   return (
     <>
-      <PageHead title={t('nav.reports')} />
-      <Range {...r} />
+      <MoneyTabs />
+      {r.picker}
       <Problem error={q.error} retry={() => q.refetch()} />
       {!d ? !q.error && <Loading /> : (
         <div className="grid gap-9">
@@ -237,6 +278,9 @@ export function ReportsPage() {
           <div className="grid gap-9 lg:grid-cols-2">
             <Ranked title={t('rep.byService')} rows={d.services.map((s) => ({ name: s.name, value: s.salesMinor, note: `× ${s.count}` }))} format={m} />
             <Ranked title={t('rep.byStaff')} rows={d.staff.map((s) => ({ name: s.name, value: s.salesMinor, note: `× ${s.count}` }))} format={m} />
+          </div>
+          <More label={t('rep.more')}>
+          <div className="grid gap-9 lg:grid-cols-2">
             <Ranked title={t('rep.byMethod')} rows={d.methods.map((x) => ({ name: t(`method.${x.method}`), value: x.netMinor }))} format={m} />
             <section>
               <h2 className="mb-3 text-xl">{t('rep.visits')}</h2>
@@ -245,10 +289,11 @@ export function ReportsPage() {
               </dl>
             </section>
           </div>
-          <section>
+          <section className="mt-9">
             <h2 className="mb-3 text-xl">{t('rep.download')}</h2>
             <div className="flex flex-wrap gap-2">{(['payments', 'appointments', 'commission'] as const).map((x) => <a key={x} download href={`/api/v1${base}/reports/export?${r.query}&type=${x}`} className="inline-flex min-h-11 items-center rounded-full border border-white bg-white/65 px-5 font-semibold shadow-[inset_0_0_0_1px_rgb(36_29_59/0.12)] hover:bg-white">{t(`rep.csv.${x}`)}</a>)}<Button look="quiet" onClick={() => print()}>{t('rep.print')}</Button></div>
           </section>
+          </More>
         </div>
       )}
     </>

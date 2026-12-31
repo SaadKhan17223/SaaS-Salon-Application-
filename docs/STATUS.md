@@ -1,6 +1,6 @@
 # Status
 
-Last updated 31 December 2026.
+Last updated 1 January 2027.
 
 ## Built (phases 1 to 8, API and web)
 
@@ -68,6 +68,9 @@ The specification left these open. Each has a safe default that is easy to chang
 16. **Changing plan** by paying starts after the current paid time. An administrator's change applies at once.
 17. **Plan limits** count active staff and bookings made in the calendar month. Trials have no limits.
 18. **Plan prices** in the preview are samples. Real ones are for the product owner.
+
+19. **Starting a visit** from the Today screen also records that the customer arrived. Reception can still mark someone as arrived and waiting.
+20. **Finished but unpaid visits** stay on the Today screen for 7 days.
 
 ## Needs a person
 

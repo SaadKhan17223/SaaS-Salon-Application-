@@ -5,7 +5,7 @@ import type { AccessState } from '@salon/contracts';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { Button, cx, Input, Loading, Ltr, Notice, Problem, useAction } from './ui';
-import { PageHead, useWorkspace } from './workspace';
+import { BackToSalon, PageHead, useWorkspace } from './workspace';
 
 export interface PlanVersion { id: string; interval: 'MONTH' | 'YEAR'; currency: string; priceMinor: number; maxStaff: number | null; maxBookingsMonth: number | null; plan: { name: string; nameUr: string | null; description: string | null; descriptionUr: string | null } }
 export interface Invoice { id: string; number: number; status: 'OPEN' | 'PAID' | 'VOID' | 'REFUNDED'; amountMinor: number; currency: string; provider: string; createdAt: string; paidAt: string | null; failedAt: string | null; paymentRef: string | null; periodStart: string | null; periodEnd: string | null; planVersion: PlanVersion }
@@ -17,7 +17,7 @@ interface Data {
 
 export function SubscriptionPage() {
   const { t } = useI18n();
-  return <><PageHead title={t('nav.subscription')} /><Subscription /></>;
+  return <><BackToSalon /><PageHead title={t('nav.subscription')} /><Subscription /></>;
 }
 
 /** Also shown when a trial or plan has ended, because paying must always be possible. */

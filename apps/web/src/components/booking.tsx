@@ -9,8 +9,8 @@ import { api, ApiError } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import type { Slot } from '@/lib/types';
 import { useFragment } from './account';
-import { localDate, TimeGrid } from './appointments';
-import { Button, Check, cx, Input, LanguageSwitch, LinkButton, Loading, Ltr, Names, Notice, Problem, Status, str, useAction, values } from './ui';
+import { DayPicker, localDate, TimeGrid } from './appointments';
+import { Button, Check, cx, Input, LanguageSwitch, LinkButton, Loading, Ltr, More, Names, Notice, Problem, Status, str, useAction, values } from './ui';
 
 interface Salon {
   name: string; locale: Locale; timezone: string; phone: string; maxAdvanceDays: number; cancelWindowMin: number; autoConfirm: boolean;
@@ -24,23 +24,6 @@ function Page({ title, sub, children }: { title: ReactNode; sub?: ReactNode; chi
     <div className="mx-auto max-w-2xl px-5 pb-20 pt-5">
       <header className="flex items-start justify-between gap-4"><div><h1 className="text-4xl" dir="auto">{title}</h1>{sub && <p className="mt-1 text-soft" dir="auto">{sub}</p>}</div><LanguageSwitch /></header>
       <main id="main" className="pt-7">{children}</main>
-    </div>
-  );
-}
-
-/** Two weeks of days as large targets, plus a date field for anything further. */
-function DayPicker({ value, onChange, timezone, maxDays }: { value: string; onChange: (d: string) => void; timezone: string; maxDays: number }) {
-  const { t, weekday } = useI18n();
-  const today = DateTime.now().setZone(timezone).startOf('day');
-  return (
-    <div className="grid gap-3">
-      <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-2">
-        {Array.from({ length: Math.min(14, maxDays + 1) }, (_, i) => today.plus({ days: i })).map((d) => {
-          const iso = d.toISODate()!;
-          return <button key={iso} type="button" aria-pressed={iso === value} onClick={() => onChange(iso)} className={cx('min-w-16 shrink-0 rounded-2xl border px-2 py-2.5 text-center transition-colors', iso === value ? 'border-indigo bg-indigo text-white' : 'border-white bg-white/70 shadow-[inset_0_0_0_1px_rgb(36_29_59/0.1)] hover:bg-white')}><span className="block text-sm">{weekday(d.weekday, 'short')}</span><span className="block text-lg font-semibold">{d.day}</span></button>;
-        })}
-      </div>
-      <input type="date" aria-label={t('appt.date')} value={value} min={today.toISODate()!} max={today.plus({ days: maxDays }).toISODate()!} onChange={(e) => e.target.value && onChange(e.target.value)} className="control !w-auto justify-self-start" />
     </div>
   );
 }
@@ -59,6 +42,7 @@ export function BookingPage() {
   const [staffId, setStaff] = useState('');
   const [date, setDate] = useState('');
   const [startsAt, pick] = useState<string | null>(null);
+  const [email, setEmail] = useState('');
   const [done, setDone] = useState<{ reference: string; status: AppointmentStatus; token: string } | null>(null);
   const key = useRef('');
   const salon = q.data;
@@ -163,9 +147,13 @@ export function BookingPage() {
             <h2 className="text-xl">{t('book.you')}</h2>
             <Input label={t('book.name')} name="name" autoComplete="name" maxLength={120} />
             <Input label={t('book.phone')} name="phone" type="tel" autoComplete="tel" />
-            <Input label={t('book.email')} name="email" type="email" autoComplete="email" optional />
-            <Check name="emailReminder" label={t('book.reminder')} />
-            <Input label={t('book.note')} name="notes" optional maxLength={500} />
+            <More label={t('book.extras')}>
+              <div className="grid gap-4">
+                <Input label={t('book.email')} name="email" type="email" autoComplete="email" optional value={email} onChange={(e) => setEmail(e.target.value)} />
+                {email.includes('@') && <Check name="emailReminder" label={t('book.reminder')} />}
+                <Input label={t('book.note')} name="notes" optional maxLength={500} />
+              </div>
+            </More>
             <p className="text-soft">{t('book.policy', { time: duration(salon.cancelWindowMin) })}</p>
             <Problem error={book.error} />
             <Button type="submit" busy={book.busy} className="text-lg">{t('book.submit', { time: time(startsAt, zone) })}</Button>

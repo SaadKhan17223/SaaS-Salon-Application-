@@ -29,17 +29,19 @@ test('owner opens a salon, a customer books, reception completes it', async ({ p
   await page.getByLabel('Salon name').fill('Test Salon');
   await page.getByLabel('Salon phone').fill(`0300 ${run}`);
   await page.getByLabel('City').fill('Karachi');
+  await page.getByText('More options').click();
   await page.getByLabel('Booking link').fill(slug);
   await page.getByRole('button', { name: 'Continue' }).click();
 
   await expect(page.getByRole('heading', { name: 'When are you open?' })).toBeVisible();
-  await page.getByRole('listitem').filter({ hasText: 'Sunday' }).getByRole('button', { name: 'Add period' }).click();
+  await page.getByRole('checkbox', { name: 'Sunday' }).check();
   await page.getByRole('button', { name: 'Continue' }).click();
 
   await page.getByLabel('Name', { exact: true }).first().fill('Hina');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(page.getByRole('listitem').filter({ hasText: 'Hina' })).toBeVisible();
   await page.getByLabel('Name', { exact: true }).nth(1).fill('Haircut');
+  await page.getByText('More options').click();
   await page.getByLabel('Name in Urdu').fill('ہیئر کٹ');
   await page.getByLabel('Price (PKR)').fill('1,500');
   await page.getByRole('button', { name: 'Add service' }).click();
@@ -67,6 +69,7 @@ test('owner opens a salon, a customer books, reception completes it', async ({ p
   await phone.getByLabel('Name').fill('Sara Malik');
   await phone.getByLabel('Mobile number').fill('0333 7654321');
   await noSidewaysScroll(phone);
+  if (process.env.SHOTS) await phone.screenshot({ path: `${process.env.SHOTS}/book-details.png`, fullPage: true });
   await phone.getByRole('button', { name: /^Book 2:00/ }).click();
   await expect(phone.getByRole('heading', { name: 'You are booked' })).toBeVisible();
   await phone.getByRole('link', { name: 'View my booking' }).click();
@@ -75,86 +78,97 @@ test('owner opens a salon, a customer books, reception completes it', async ({ p
   await phone.getByRole('button', { name: 'Move appointment' }).click();
   await expect(phone.getByText('Your booking has moved')).toBeVisible();
 
-  // Back at the desk.
+  // Back at the desk: open the visit, start it, finish it, take the money.
   await page.reload();
   await page.getByRole('button', { name: /Sara Malik/ }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('4:00');
-  await expect(dialog).toContainText('by the customer');
   await expect(dialog.getByRole('list', { name: 'Services' }).getByRole('listitem')).toHaveCount(3); // two services and the total
-  for (const action of ['Check in', 'Start service', 'Complete']) await dialog.getByRole('button', { name: action }).click();
-  await expect(dialog.getByRole('button', { name: 'Complete' })).toHaveCount(0);
-
-  // Discount, part payment, the rest, then a refund. Two services at 1,500 and 500.
-  const bill = dialog.getByRole('region', { name: 'Payment' });
-  await bill.getByRole('button', { name: 'Discount' }).click();
-  await bill.getByLabel('Amount (PKR)').fill('200');
-  await bill.getByLabel('Reason').fill('First visit');
-  await bill.getByRole('button', { name: 'Set discount' }).click();
-  await expect(bill).toContainText('1,800');
-  await bill.getByRole('button', { name: 'Take payment' }).click();
-  await bill.getByLabel('Amount (PKR)').fill('1,000');
-  await bill.getByRole('button', { name: 'Record payment' }).click();
-  await expect(bill).toContainText('Partly paid');
-  await bill.getByRole('button', { name: 'Take payment' }).click();
-  await bill.getByLabel('Method').selectOption({ label: 'JazzCash' });
-  await bill.getByRole('button', { name: 'Record payment' }).click();
-  await expect(bill.getByText('Paid', { exact: true })).toBeVisible();
-  await bill.getByRole('button', { name: 'Refund' }).first().click();
-  await bill.getByLabel('Amount (PKR)').fill('100');
-  await bill.getByLabel('Reason').fill('Waited too long');
-  await bill.getByRole('button', { name: 'Give refund' }).click();
-  await expect(bill).toContainText('Waited too long');
-  if (process.env.SHOTS) await bill.screenshot({ path: `${process.env.SHOTS}/bill.png` });
+  await dialog.getByText('Details and history').click();
+  await expect(dialog).toContainText('by the customer');
+  await dialog.getByRole('button', { name: 'Start before the booked day' }).click();
+  await dialog.getByRole('button', { name: 'Finish' }).click();
+  // Discount and part payment while finishing. Two services at 1,500 and 500.
+  await expect(dialog.getByRole('status')).toContainText('2,000');
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/checkout.png` });
+  await dialog.getByText('Discount or part payment').click();
+  await dialog.getByLabel(/^Discount/).fill('200');
+  await dialog.getByLabel(/^Amount received now/).fill('1,000');
+  await dialog.getByRole('button', { name: 'Received Rs 1,000' }).click();
+  await expect(dialog).toContainText('Write a short reason');
+  await dialog.getByLabel(/^Reason for the discount/).fill('First visit');
+  await dialog.getByRole('button', { name: 'Received Rs 1,000' }).click();
+  await expect(dialog).toContainText('Partly paid');
+  await dialog.getByRole('button', { name: 'Take payment' }).click();
+  await dialog.getByRole('button', { name: 'JazzCash' }).click();
+  await dialog.getByRole('button', { name: 'Received Rs 800' }).click();
+  await expect(dialog.getByText('Paid', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Refund' }).first().click();
+  await dialog.getByLabel('Amount (PKR)').fill('100');
+  await dialog.getByLabel('Reason').fill('Waited too long');
+  await dialog.getByRole('button', { name: 'Give refund' }).click();
+  await expect(dialog).toContainText('Waited too long');
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/bill.png` });
   const receipt = page.context().waitForEvent('page');
-  await bill.getByRole('link', { name: 'Receipt' }).click();
+  await dialog.getByRole('link', { name: 'Receipt' }).click();
   await expect((await receipt).getByText('1,800').first()).toBeVisible();
-  if (process.env.SHOTS) await (await receipt).screenshot({ path: `${process.env.SHOTS}/receipt.png` });
   await (await receipt).close();
   await dialog.getByRole('button', { name: 'Close' }).click();
 
   // Desk booking with a duplicate warning.
   await page.getByRole('link', { name: 'Calendar' }).click();
   await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await page.getByRole('button', { name: 'New appointment' }).click();
+  await page.getByRole('button', { name: 'New visit' }).click();
   await dialog.getByRole('button', { name: 'New customer' }).click();
   await dialog.getByLabel('Name').fill('Sara M');
   await dialog.getByLabel('Phone').fill('+92 333 7654321');
   await dialog.getByRole('button', { name: 'Add customer' }).click();
   await dialog.getByRole('button', { name: 'Use Sara Malik' }).click();
-  await dialog.getByLabel('Service').selectOption({ index: 1 });
-  await dialog.getByRole('button', { name: 'Add another service' }).click();
-  await dialog.getByLabel('Service').nth(1).selectOption({ index: 1 });
+  await dialog.getByRole('button', { name: /^Haircut/ }).click();
+  await dialog.getByRole('button', { name: /^Beard trim/ }).click();
   await dialog.getByRole('button', { name: /^12:00\s?pm$/i }).click();
-  await dialog.getByRole('button', { name: 'Book appointment' }).click();
+  if (process.env.SHOTS) await dialog.screenshot({ path: `${process.env.SHOTS}/new-visit.png` });
+  await dialog.getByRole('button', { name: /^Book 12:00/ }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Hina' }).getByRole('button')).toHaveCount(4);
+  // Tapping an empty hour fills in the person and the time.
+  await page.getByRole('list', { name: 'Hina' }).click({ position: { x: 60, y: 6 * 90 + 10 } });
+  await expect(dialog.getByRole('button', { name: 'Choose a customer first' })).toBeDisabled();
+  await dialog.getByRole('searchbox').fill('Sara');
+  await dialog.getByRole('button', { name: /Sara Malik/ }).click();
+  await dialog.getByRole('button', { name: /^Haircut/ }).click();
+  await expect(dialog.getByRole('button', { name: /^Book \d/ })).toBeEnabled();
+  await dialog.getByRole('button', { name: 'Close' }).click();
 
   // Live queue: a second screen sees the change without reloading, and the customer follows on a phone.
-  await page.getByRole('link', { name: 'Queue' }).click();
-  await page.waitForURL(/\/queue$/);
+  await page.getByRole('link', { name: 'Today' }).click();
+  await page.waitForURL(/\/app\/[0-9a-f-]{36}$/);
   const second = await page.context().newPage();
   await second.goto(page.url());
-  await expect(second.getByText('Live', { exact: true })).toBeVisible();
+  await expect(second.locator('[data-live=true]')).toBeVisible();
   const reply = page.waitForResponse((r) => r.url().endsWith('/queue') && r.request().method() === 'POST');
-  await page.getByRole('button', { name: 'Add to queue' }).click();
+  await page.getByRole('button', { name: 'New visit' }).first().click();
+  await dialog.getByRole('button', { name: 'Wait in line' }).click();
   await dialog.getByRole('searchbox').fill('0333 765');
   await dialog.getByRole('button', { name: /Sara Malik/ }).click();
-  await dialog.getByLabel('Service').selectOption({ index: 1 });
-  await dialog.getByRole('button', { name: 'Add to queue' }).click();
+  await dialog.getByRole('button', { name: /^Haircut/ }).click();
+  await dialog.getByRole('button', { name: 'Give a number' }).click();
   const { token } = (await (await reply).json()) as { token: string };
-  await expect(second.getByText('Sara Malik')).toBeVisible({ timeout: 5000 });
+  await expect(second.getByRole('region', { name: 'Waiting' })).toContainText('Sara Malik', { timeout: 5000 });
   await phone.goto(`/queue#${token}`);
   await expect(phone.getByText('You are next')).toBeVisible();
-  await page.getByRole('combobox', { name: 'More, 1' }).selectOption('remove');
-  await dialog.getByLabel('Reason').fill('Could not wait');
+  await page.getByRole('region', { name: 'Waiting' }).getByRole('button', { name: /Sara Malik/ }).click();
+  await dialog.getByRole('button', { name: 'Remove' }).click();
+  await dialog.getByRole('button', { name: 'Customer left' }).click();
   await dialog.getByRole('button', { name: 'Remove' }).click();
   await expect(phone.getByText('You are no longer in the queue.')).toBeVisible({ timeout: 5000 });
   await second.close();
 
   // Commission rule.
+  await page.getByRole('link', { name: 'Money' }).click();
   await page.getByRole('link', { name: 'Commission' }).click();
-  await page.getByLabel('Percent', { exact: true }).fill('40');
+  await page.getByRole('button', { name: 'Add rule' }).click();
+  await page.getByLabel('Percent of the price').fill('40');
   await page.getByRole('button', { name: 'Save rule' }).click();
   await expect(page.getByRole('listitem').filter({ hasText: 'Everyone' })).toContainText('40%');
 
@@ -166,6 +180,7 @@ test('owner opens a salon, a customer books, reception completes it', async ({ p
   await dialog.getByRole('button', { name: 'Close' }).click();
 
   // Buying a plan with the test provider.
+  await page.getByRole('link', { name: 'Salon', exact: true }).click();
   await page.getByRole('link', { name: 'Plan and billing' }).click();
   await page.getByRole('button', { name: /Try a test payment|Choose plan/ }).first().click();
   await page.getByRole('button', { name: 'Simulate a declined card' }).click();
@@ -244,13 +259,13 @@ for (const [lang, dir] of [['en', 'ltr'], ['ur', 'rtl']] as const) {
       await page.locator('form button[type=submit]').click();
       await page.waitForURL(/\/app\/[0-9a-f-]{36}/);
       const root = page.url();
-      for (const path of ['', '/calendar', '/queue', '/customers', '/services', '/staff', '/payments', '/reports', '/subscription', '/commission', '/settings']) {
+      for (const path of ['', '/calendar', '/customers', '/payments', '/reports', '/commission', '/salon', '/services', '/staff', '/subscription', '/settings/hours', '/settings/booking', '/settings/payments', '/settings/team']) {
         // The live connection stays open, so the network never goes idle here.
         await page.goto(root + path);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
         await page.waitForTimeout(700);
         await noSidewaysScroll(page);
-        if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${lang}-${width}${path.replace('/', '-') || '-overview'}.png`, fullPage: true });
+        if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${lang}-${width}${path.replaceAll('/', '-') || '-today'}.png`, fullPage: true });
       }
       if (process.env.SHOTS) {
         for (const [n, path] of [['home', '/'], ['book', '/b/demo-lahore']] as const) {

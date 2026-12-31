@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import type { Appointment, Customer } from '@/lib/types';
 import { AppointmentDialog, CustomerForm } from './appointments';
-import { Button, Check, Dialog, Loading, Ltr, Names, Problem, Status, str, useAction, values } from './ui';
+import { Button, Check, Chevron, Dialog, Loading, Ltr, More, Names, Problem, Status, str, useAction, values } from './ui';
 import { PageHead, useWorkspace } from './workspace';
 
 export function CustomersPage() {
@@ -69,7 +69,7 @@ export function CustomerPage() {
   ] as const;
   return (
     <>
-      <Link href={`/app/${business.id}/customers`} className="text-indigo underline">{t('nav.customers')}</Link>
+      <Link href={`/app/${business.id}/customers`} className="mb-1 inline-flex min-h-11 items-center gap-1.5 font-semibold text-indigo"><Chevron back />{t('nav.customers')}</Link>
       <h1 className="mt-2 text-3xl" dir="auto">{c.name}</h1>
       <p className="mt-1 flex flex-wrap gap-x-4 text-soft">{c.phone && <a href={`tel:${c.phone}`} className="underline"><Ltr>{c.phone}</Ltr></a>}{c.email && <Ltr>{c.email}</Ltr>}</p>
       <dl className="mt-6 glass flex flex-wrap gap-x-10 gap-y-4 rounded-[1.75rem] px-6 py-5">{facts.map(([k, v]) => <div key={k}><dt className="text-soft">{k}</dt><dd className="text-lg font-semibold">{v}</dd></div>)}</dl>
@@ -85,11 +85,10 @@ export function CustomerPage() {
             {edit && <form onSubmit={(e) => note.run(values(e), e.currentTarget)} className="mb-4 grid gap-2"><textarea name="body" aria-label={t('cust.notes')} required maxLength={2000} rows={2} dir="auto" placeholder={t('cust.notePlaceholder')} className="control" /><Problem error={note.error} /><Button type="submit" look="quiet" busy={note.busy} className="justify-self-start">{t('cust.addNote')}</Button></form>}
             <ul className="grid gap-3">{q.data.notes.map((n) => <li key={n.id}><p className="whitespace-pre-wrap" dir="auto">{n.body}</p><p className="text-sm text-soft"><bdi>{n.authorName}</bdi>, {dateTime(n.createdAt, zone)}</p></li>)}</ul>
           </section>
-          <section>
-            <h2 className="text-xl">{t('cust.consent')}</h2>
+          <More label={t('cust.consent')}>
             {(Object.keys(CHANNELS) as (keyof typeof CHANNELS)[]).map((ch) => <Check key={ch} label={CHANNELS[ch]} disabled={!edit || consent.busy} checked={!!q.data.consents[ch]} onChange={(e) => consent.run(ch, e.target.checked)} />)}
             <Problem error={consent.error} />
-          </section>
+          </More>
         </div>
       </div>
       {open && <AppointmentDialog id={open} onClose={() => setOpen(null)} />}

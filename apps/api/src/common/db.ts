@@ -31,7 +31,8 @@ export class Db extends PrismaClient implements OnModuleDestroy {
         await tx.$executeRaw`SELECT set_config('app.business_id', ${businessId}, true), set_config('role', 'salon_app', true)`;
         return fn(tx);
       },
-      { timeout: 10_000 },
+      // A rush of bookings shares a few connections. Waiting a little beats failing.
+      { timeout: 10_000, maxWait: 8_000 },
     );
   }
 

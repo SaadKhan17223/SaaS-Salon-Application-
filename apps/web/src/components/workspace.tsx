@@ -13,7 +13,7 @@ import { useMe } from './account';
 import { Icon, type IconName } from './icons';
 import { Bell } from './notices';
 import { Subscription } from './subscription';
-import { BRAND, Button, cx, Dialog, LanguageSwitch, Loading, Problem, useAction } from './ui';
+import { BRAND, Button, Chevron, cx, Dialog, LanguageSwitch, Loading, Problem, useAction } from './ui';
 
 const Ctx = createContext<(Workspace & { live: boolean }) | null>(null);
 /** The current workspace. `can` only decides what to show; the API makes the real decision. */
@@ -23,21 +23,28 @@ export function useWorkspace() {
   return { ...ws, base: `/w/${ws.business.id}`, can: (p: Permission) => ws.permissions.includes(p) };
 }
 
-type NavItem = { path: string; label: Key; icon: IconName; any: Permission[] };
+type NavItem = { path: string; label: Key; icon: IconName; any: Permission[]; also?: string[] };
+/** Five places, in the order of a salon day. Everything rarely changed lives in Salon. */
 const NAV: NavItem[] = [
-  { path: '', label: 'nav.overview', icon: 'overview', any: ['appointments.read'] },
-  { path: '/calendar', label: 'nav.calendar', icon: 'calendar', any: ['appointments.read'] },
-  { path: '/calendar', label: 'nav.mySchedule', icon: 'calendar', any: ['appointments.own'] },
-  { path: '/queue', label: 'nav.queue', icon: 'queue', any: ['appointments.read', 'appointments.own'] },
+  { path: '', label: 'nav.today', icon: 'overview', any: ['appointments.read', 'appointments.own'] },
+  { path: '/calendar', label: 'nav.calendar', icon: 'calendar', any: ['appointments.read', 'appointments.own'] },
   { path: '/customers', label: 'nav.customers', icon: 'customers', any: ['customers.read'] },
+];
+export const MONEY: NavItem[] = [
   { path: '/payments', label: 'nav.payments', icon: 'payments', any: ['payments.write', 'reports.read'] },
+  { path: '/reports', label: 'nav.reports', icon: 'reports', any: ['reports.read'] },
+  { path: '/commission', label: 'nav.commission', icon: 'commission', any: ['commission.manage', 'commission.own'] },
+];
+export const SALON: NavItem[] = [
   { path: '/services', label: 'nav.services', icon: 'services', any: ['catalog.write'] },
   { path: '/staff', label: 'nav.staff', icon: 'staff', any: ['staff.write'] },
-  { path: '/commission', label: 'nav.commission', icon: 'commission', any: ['commission.manage', 'commission.own'] },
-  { path: '/reports', label: 'nav.reports', icon: 'reports', any: ['reports.read'] },
+  { path: '/settings/hours', label: 'set.hours', icon: 'clock', any: ['settings.write'] },
+  { path: '/settings/booking', label: 'set.booking', icon: 'link', any: ['settings.write'] },
+  { path: '/settings/payments', label: 'set.pay', icon: 'payments', any: ['settings.write'] },
+  { path: '/settings/team', label: 'set.team', icon: 'key', any: ['members.manage'] },
   { path: '/subscription', label: 'nav.subscription', icon: 'subscription', any: ['subscription.read'] },
-  { path: '/settings', label: 'nav.settings', icon: 'settings', any: ['settings.write'] },
 ];
+export const allowed = (items: NavItem[], permissions: Permission[]) => items.filter((n) => n.any.some((p) => permissions.includes(p)));
 
 export function WorkspaceShell({ children }: { children: ReactNode }) {
   const { id } = useParams<{ id: string }>();
@@ -56,14 +63,16 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
 
   const live = useLive(ws && WORKING_STATES.includes(ws.access.state) ? `/w/${id}/live` : null, () => qc.invalidateQueries({ predicate: (x) => ['appts', 'queue', 'notices', 'payments'].includes(String(x.queryKey[0])) && x.queryKey[1] === id }));
 
-  const items = !ws ? [] : NAV.filter((n) => n.any.some((p) => ws.permissions.includes(p)) && !(n.label === 'nav.mySchedule' && ws.permissions.includes('appointments.read')));
   const root = `/app/${id}`;
-  useEffect(() => {
-    // Send people without an overview straight to their first page.
-    if (ws && path === root && items[0] && items[0].path !== '') router.replace(root + items[0].path);
-  });
+  const money = allowed(MONEY, ws?.permissions ?? []);
+  const salon = allowed(SALON, ws?.permissions ?? []);
+  const items: NavItem[] = !ws ? [] : [
+    ...allowed(NAV, ws.permissions),
+    ...(money.length > 1 ? [{ ...money[0]!, label: 'nav.money' as const, also: money.map((n) => n.path) }] : money),
+    ...(salon.length ? [{ path: '/salon', label: 'nav.salon' as const, icon: 'salon' as const, any: [], also: ['/services', '/staff', '/settings', '/subscription'] }] : []),
+  ];
 
-  const isOn = (p: string) => (p === '' ? path === root : path.startsWith(root + p));
+  const isOn = (n: Pick<NavItem, 'path' | 'also'>) => (n.path === '' ? path === root : [n.path, ...(n.also ?? [])].some((p) => path.startsWith(root + p)));
 
   if (!ws) return <main id="main" className="mx-auto max-w-lg p-6">{q.error ? <Problem error={q.error} retry={() => q.refetch()} /> : <Loading />}</main>;
   const blocked = !WORKING_STATES.includes(ws.access.state);
@@ -74,10 +83,10 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
 
   return (
     <Ctx.Provider value={{ ...ws, live }}>
-      <div className="lg:grid lg:grid-cols-[17rem_1fr]">
+      <div className="lg:grid lg:grid-cols-[15rem_1fr]" data-live={live}>
         <header className="flex items-center justify-between gap-3 px-5 pt-5 lg:hidden">
           <p className="truncate text-lg font-semibold"><bdi>{ws.business.name}</bdi></p>
-          <span className="flex items-center">{!blocked && <Bell />}<LanguageSwitch signedIn /></span>
+          <span className="flex items-center gap-1">{!blocked && <Bell />}<Account name={me.data?.user.name ?? ''} role={t(`role.${ws.role}`)} signOut={signOut} /></span>
         </header>
         <aside className="hidden p-4 pe-0 lg:block">
           <div className="glass sticky top-4 flex h-[calc(100dvh-2rem)] flex-col overflow-y-auto rounded-[1.75rem] p-3 [scrollbar-width:none]">
@@ -86,7 +95,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
               <nav aria-label={t('nav.menu')} className="grid gap-0.5">
                 <Bell withLabel />
                 {items.map((n) => (
-                  <Link key={n.label} href={root + n.path} aria-current={isOn(n.path) ? 'page' : undefined} className={cx('flex min-h-11 items-center gap-3 rounded-2xl px-3 transition-colors', isOn(n.path) ? 'bg-indigo font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.25),0_10px_20px_-12px_rgb(57_44_124/0.9)]' : 'hover:bg-white/80')}>
+                  <Link key={n.label} href={root + n.path} aria-current={isOn(n) ? 'page' : undefined} className={cx('flex min-h-11 items-center gap-3 rounded-2xl px-3 transition-colors', isOn(n) ? 'bg-indigo font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.25),0_10px_20px_-12px_rgb(57_44_124/0.9)]' : 'hover:bg-white/80')}>
                     <Icon name={n.icon} />{t(n.label)}
                   </Link>
                 ))}
@@ -103,42 +112,60 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           {ws.access.state === 'trialing' && ws.role === 'OWNER' && new Date(ws.access.trial!.expiresAt).getTime() - Date.now() < 30 * 86_400_000 && (
             <p className="mx-5 mt-4 w-fit rounded-full bg-lilac px-4 py-1.5 text-indigo-deep lg:mx-8">{t('trial.left', { date: `${dateLong(ws.access.trial!.expiresAt, ws.business.timezone)}` })}</p>
           )}
-          {(ws.access.state === 'past_due' || ws.access.state === 'grace_period') && ws.role === 'OWNER' && !isOn('/subscription') && (
+          {(ws.access.state === 'past_due' || ws.access.state === 'grace_period') && ws.role === 'OWNER' && !isOn({ path: '/subscription' }) && (
             <p className="mx-5 mt-4 w-fit rounded-full bg-brick-tint px-4 py-1.5 text-brick lg:mx-8"><Link href={`${root}/subscription`} className="font-semibold underline">{t('sub.dueBanner')}</Link></p>
           )}
           <main id="main" className="mx-auto max-w-7xl px-5 pb-32 pt-6 lg:px-8 lg:py-8">{blocked ? <Blocked ws={ws} /> : children}</main>
         </div>
       </div>
-      <TabBar items={blocked ? [] : items} root={root} isOn={isOn} name={me.data?.user.name ?? ''} role={t(`role.${ws.role}`)} signOut={signOut} />
+      <TabBar items={blocked ? [] : items} root={root} isOn={isOn} />
     </Ctx.Provider>
   );
 }
 
-/** Phones: the four most used pages within thumb reach, everything else one tap away. */
-function TabBar({ items, root, isOn, name, role, signOut }: { items: NavItem[]; root: string; isOn: (p: string) => boolean; name: string; role: string; signOut: () => void }) {
+/** Phones: every place within thumb reach, with nothing hidden behind "More". */
+function TabBar({ items, root, isOn }: { items: NavItem[]; root: string; isOn: (n: NavItem) => boolean }) {
+  const { t } = useI18n();
+  if (!items.length) return null;
+  return (
+    <nav aria-label={t('nav.menu')} className="glass fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-md rounded-[1.75rem] p-1.5 lg:hidden">
+      {items.map((n) => <Link key={n.label} href={root + n.path} aria-current={isOn(n) ? 'page' : undefined} className={cx('flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[1.4rem] text-[0.75rem] font-medium tracking-tight transition-colors', isOn(n) && 'bg-indigo text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.25)]')}><Icon name={n.icon} /><span className="max-w-full truncate">{t(n.label)}</span></Link>)}
+    </nav>
+  );
+}
+
+function Account({ name, role, signOut }: { name: string; role: string; signOut: () => void }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const main = items.slice(0, 4);
-  const rest = items.slice(4);
-  const cell = 'flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[1.4rem] text-[0.7rem] font-medium tracking-tight transition-colors';
-  const active = 'bg-indigo text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.25)]';
   return (
-    <div className="lg:hidden">
-      <nav aria-label={t('nav.menu')} className="glass fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-md rounded-[1.75rem] p-1.5">
-        {main.map((n) => <Link key={n.label} href={root + n.path} aria-current={isOn(n.path) ? 'page' : undefined} className={cx(cell, isOn(n.path) && active)}><Icon name={n.icon} /><span className="max-w-full truncate">{t(n.label)}</span></Link>)}
-        <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)} className={cx(cell, rest.some((n) => isOn(n.path)) && active)}><Icon name="more" /><span>{t('nav.more')}</span></button>
-      </nav>
-      {open && (
-        <Dialog title={name} onClose={() => setOpen(false)}>
-          <p className="-mt-5 mb-4 text-soft">{role}</p>
-          <ul className="grid gap-1">
-            {rest.map((n) => <li key={n.label}><Link href={root + n.path} onClick={() => setOpen(false)} className={cx('flex min-h-13 items-center gap-4 rounded-2xl px-4 text-lg', isOn(n.path) ? 'bg-lilac font-semibold text-indigo-deep' : 'hover:bg-white')}><Icon name={n.icon} />{t(n.label)}</Link></li>)}
-          </ul>
-          <Button look="quiet" className="mt-5" onClick={signOut}>{t('auth.logout')}</Button>
-        </Dialog>
-      )}
-    </div>
+    <>
+      <button type="button" aria-haspopup="dialog" aria-label={t('nav.account')} onClick={() => setOpen(true)} className="grid size-11 place-items-center"><span aria-hidden className="grid size-9 place-items-center rounded-full bg-indigo font-semibold text-white">{name.trim().charAt(0).toUpperCase()}</span></button>
+      {open && <Dialog title={name} onClose={() => setOpen(false)}><p className="-mt-4 mb-6 text-soft">{role}</p><div className="flex flex-wrap items-center gap-4"><Button look="quiet" onClick={signOut}>{t('auth.logout')}</Button><LanguageSwitch signedIn /></div></Dialog>}
+    </>
   );
+}
+
+/** The pages inside one place, such as Payments, Reports and Commission inside Money. */
+export function MoneyTabs() {
+  const { t } = useI18n();
+  const { business, permissions } = useWorkspace();
+  const path = usePathname();
+  const items = allowed(MONEY, permissions);
+  if (items.length < 2) return <PageHead title={t(items[0]?.label ?? 'nav.money')} />;
+  return (
+    <>
+      <PageHead title={t('nav.money')} />
+      <nav aria-label={t('nav.money')} className="-mt-1 mb-6 flex gap-6 overflow-x-auto border-b border-rule [scrollbar-width:none]">
+        {items.map((n) => { const on = path.endsWith(n.path); return <Link key={n.path} href={`/app/${business.id}${n.path}`} aria-current={on ? 'page' : undefined} className={cx('min-h-11 shrink-0 border-b-2 pt-2 text-lg', on ? 'border-indigo font-semibold text-indigo' : 'border-transparent text-soft hover:text-ink')}>{t(n.label)}</Link>; })}
+      </nav>
+    </>
+  );
+}
+
+export function BackToSalon() {
+  const { t } = useI18n();
+  const { business } = useWorkspace();
+  return <Link href={`/app/${business.id}/salon`} className="mb-1 inline-flex min-h-11 items-center gap-1.5 font-semibold text-indigo"><Chevron back />{t('nav.salon')}</Link>;
 }
 
 export function useExport() {

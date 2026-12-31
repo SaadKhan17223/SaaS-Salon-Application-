@@ -1,5 +1,6 @@
-import { SettingsPage } from '@/components/manage';
+import { redirect } from 'next/navigation';
 
-export default function Page() {
-  return <SettingsPage />;
+/** An older address that people may have saved. */
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+  redirect(`/app/${(await params).id}/salon`);
 }

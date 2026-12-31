@@ -8,7 +8,7 @@ import { useI18n } from '@/lib/i18n';
 import type { Catalog, Staff, Workspace } from '@/lib/types';
 import { useMe } from './account';
 import { ScheduleEditor } from './schedule-editor';
-import { Button, Focused, Input, Loading, Notice, Problem, Select, str, useAction, values } from './ui';
+import { Button, Focused, Input, Loading, More, Notice, Problem, Select, str, useAction, values } from './ui';
 
 /** Country presets only fill in the form. The owner can change every value. */
 const COUNTRIES: Record<string, [timezone: string, currency: string]> = {
@@ -77,6 +77,9 @@ function BusinessStep({ onDone }: { onDone: () => Promise<unknown> }) {
   const [[timezone, currency], setPreset] = useState(COUNTRIES.PK!);
   const [name, setName] = useState('');
   const [slug, setSlug] = useState<string | null>(null);
+  // A name in Urdu gives no letters for a link, so offer one that works.
+  const [spare] = useState(() => `salon-${Math.random().toString(36).slice(2, 7)}`);
+  const link = slug ?? (slugify(name).length > 2 ? slugify(name) : spare);
   const names = useMemo(() => new Intl.DisplayNames([locale], { type: 'region' }), [locale]);
   const zones = useMemo(() => Intl.supportedValuesOf('timeZone'), []);
   const a = useAction(async (f: FormData) => {
@@ -98,17 +101,19 @@ function BusinessStep({ onDone }: { onDone: () => Promise<unknown> }) {
       <Select label={t('setup.business.country')} value={country} onChange={(e) => { setCountry(e.target.value); setPreset(COUNTRIES[e.target.value]!); }}>
         {Object.keys(COUNTRIES).map((c) => <option key={c} value={c}>{names.of(c)}</option>)}
       </Select>
+      <Input label={t('setup.business.phone')} name="phone" type="tel" autoComplete="tel" />
+      <Input label={t('setup.business.city')} name="city" optional maxLength={80} />
+      <More className="sm:col-span-2" open={!!a.error}><div className="grid gap-5 sm:grid-cols-2">
+      <Input label={t('setup.business.address')} name="address" optional maxLength={200} />
+      <Input className="sm:col-span-2" label={t('setup.business.slug')} hint={`${t('setup.business.slugHint')}: /b/${link}`} name="slug" value={link} onChange={(e) => setSlug(e.target.value.toLowerCase())} pattern="[a-z0-9]+(-[a-z0-9]+)*" minLength={3} maxLength={60} dir="ltr" />
+      <Select label={t('setup.business.language')} name="locale" defaultValue={locale}><option value="en">English</option><option value="ur">اردو</option></Select>
       <Select label={t('setup.business.timezone')} value={timezone} onChange={(e) => setPreset([e.target.value, currency])}>
         {(zones.includes(timezone) ? zones : [timezone, ...zones]).map((z) => <option key={z}>{z}</option>)}
       </Select>
       <Select label={t('setup.business.currency')} value={currency} onChange={(e) => setPreset([timezone, e.target.value])}>
         {[...new Set(Object.values(COUNTRIES).map((c) => c[1]))].map((c) => <option key={c}>{c}</option>)}
       </Select>
-      <Input label={t('setup.business.phone')} name="phone" type="tel" autoComplete="tel" />
-      <Select label={t('setup.business.language')} name="locale" defaultValue={locale}><option value="en">English</option><option value="ur">اردو</option></Select>
-      <Input label={t('setup.business.city')} name="city" optional maxLength={80} />
-      <Input label={t('setup.business.address')} name="address" optional maxLength={200} />
-      <Input className="sm:col-span-2" label={t('setup.business.slug')} hint={`${t('setup.business.slugHint')}: /b/${slug ?? slugify(name)}`} name="slug" value={slug ?? slugify(name)} onChange={(e) => setSlug(e.target.value.toLowerCase())} pattern="[a-z0-9]+(-[a-z0-9]+)*" minLength={3} maxLength={60} dir="ltr" />
+      </div></More>
       <div className="grid gap-5 sm:col-span-2"><Problem error={a.error} /><Button type="submit" busy={a.busy}>{t('setup.business.submit')}</Button></div>
     </form>
   );
@@ -173,9 +178,9 @@ function CatalogStep({ id, onDone }: { id: string; onDone: () => Promise<unknown
         {services.length > 0 && <ul className="divide-y divide-rule pane">{services.map((s) => <li key={s.id} className="flex justify-between gap-3 px-4 py-2.5"><span>{s.name}</span><span className="text-soft">{duration(s.durationMin)}, {money(s.priceMinor, s.currency)}</span></li>)}</ul>}
         <form onSubmit={(e) => addService.run(values(e), e.currentTarget)} className="grid gap-3 sm:grid-cols-2 sm:items-end">
           <Input label={t('svc.name')} name="name" maxLength={120} />
-          <Input label={t('svc.nameUr')} name="nameUr" optional maxLength={120} dir="rtl" lang="ur" />
           <Input label={t('svc.duration')} name="duration" type="number" min={5} max={720} step={5} defaultValue={30} />
           <Input label={t('svc.price', { currency })} name="price" inputMode="decimal" dir="ltr" />
+          <More className="sm:col-span-2"><Input label={t('svc.nameUr')} name="nameUr" optional maxLength={120} dir="rtl" lang="ur" /></More>
           <Button type="submit" look="quiet" busy={addService.busy} className="sm:col-span-2">{t('svc.add')}</Button>
         </form>
         <Problem error={addService.error} />

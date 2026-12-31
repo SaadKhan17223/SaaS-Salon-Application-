@@ -66,6 +66,36 @@ export function Check({ label, ...p }: Omit<ComponentProps<'input'>, 'type'> & {
   );
 }
 
+/** Options most people never need. Opens by itself when something inside needs fixing. */
+export function More({ label, children, open, className }: { label?: string; children: ReactNode; open?: boolean; className?: string }) {
+  const { t } = useI18n();
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => { if (open) ref.current!.open = true; }, [open]);
+  return (
+    <details ref={ref} onInvalidCapture={() => { ref.current!.open = true; }} className={cx('group', className)}>
+      <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-full font-semibold text-indigo [&::-webkit-details-marker]:hidden"><span className="transition-transform group-open:rotate-90"><Chevron /></span>{label ?? t('common.more')}</summary>
+      <div className="pt-3">{children}</div>
+    </details>
+  );
+}
+
+/** One choice out of a few, always visible. */
+export function Pills<T extends string>({ label, value, options, onChange, className }: { label: string; value: T; options: (readonly [T, ReactNode])[]; onChange: (v: T) => void; className?: string }) {
+  return (
+    <div role="group" aria-label={label} className={cx('flex w-fit max-w-full overflow-x-auto rounded-full bg-white/60 p-1 shadow-[inset_0_0_0_1px_rgb(36_29_59/0.12)] [scrollbar-width:none]', className)}>
+      {options.map(([v, text]) => <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)} className={cx('min-h-10 shrink-0 grow whitespace-nowrap rounded-full px-4 transition-colors', value === v ? 'bg-indigo font-semibold text-white' : 'hover:bg-white/70')}>{text}</button>)}
+    </div>
+  );
+}
+/** Separate choices as large targets, for a phone held in one hand. */
+export function Chips<T extends string>({ label, value, options, onChange }: { label: string; value: T | null; options: (readonly [T, ReactNode])[]; onChange: (v: T) => void }) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
+      {options.map(([v, text]) => <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)} className={cx('min-h-11 rounded-full border px-4 transition-colors', value === v ? 'border-indigo bg-indigo font-semibold text-white' : 'border-white bg-white/70 shadow-[inset_0_0_0_1px_rgb(36_29_59/0.12)] hover:bg-white')}>{text}</button>)}
+    </div>
+  );
+}
+
 export function Notice({ tone = 'error', children }: { tone?: 'error' | 'ok' | 'info'; children: ReactNode }) {
   const c = { error: 'bg-brick-tint text-brick', ok: 'bg-leaf-tint text-leaf', info: 'bg-lilac text-indigo-deep' }[tone];
   return <div role={tone === 'error' ? 'alert' : 'status'} className={cx('rounded-2xl px-4 py-3', c)}>{children}</div>;

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { z } from 'zod';
-import { AvailabilityQuery, CreateAppointmentInput, ListAppointmentsQuery, MoveAvailabilityQuery, RescheduleInput, StatusInput, WalkInInput } from '@salon/contracts';
+import { AvailabilityQuery, CreateAppointmentInput, ListAppointmentsQuery, MoveAvailabilityQuery, RescheduleInput, StatusInput, summarize, WalkInInput } from '@salon/contracts';
 import { Db, type Tx } from '../common/db';
 import { AppError, notFound } from '../common/errors';
 import { WorkspaceGuard } from '../common/guards';
@@ -40,6 +40,20 @@ export class AppointmentsController {
     } as const;
   }
 
+  /** Finished in the last week and never fully paid, so "pay later" is not forgotten. */
+  private async owing(tx: Tx, ws: Workspace) {
+    const rows = await tx.appointment.findMany({
+      where: { businessId: ws.businessId, status: 'COMPLETED', startsAt: { gt: new Date(this.clock.now().getTime() - 7 * 86_400_000) } },
+      select: { id: true, startsAt: true, priceMinor: true, discountMinor: true, customer: { select: { name: true } }, payments: { select: { amountMinor: true, refunds: { select: { amountMinor: true } } } } },
+      orderBy: { startsAt: 'desc' },
+    });
+    return rows.flatMap(({ payments, priceMinor, discountMinor, ...a }) => {
+      const refunded = payments.flatMap((p) => p.refunds).reduce((n, r) => n + r.amountMinor, 0);
+      const { balanceMinor } = summarize({ priceMinor, discountMinor }, payments.reduce((n, p) => n + p.amountMinor, 0), refunded);
+      return balanceMinor > 0 && !refunded ? [{ ...a, balanceMinor }] : [];
+    });
+  }
+
   @Get('overview') @Can('appointments.read') @Doc("Today's numbers and next appointments")
   overview(@Ws() ws: Workspace) {
     const today = localDate(this.clock.now(), ws.business.timezone);
@@ -51,6 +65,7 @@ export class AppointmentsController {
         date: today,
         counts: Object.fromEntries(groups.map((g) => [g.status, g._count])),
         receivedMinor: ((await tx.salonPayment.aggregate({ where: { businessId: ws.businessId, createdAt: startsAt }, _sum: { amountMinor: true } }))._sum.amountMinor ?? 0) - ((await tx.refund.aggregate({ where: { businessId: ws.businessId, createdAt: startsAt }, _sum: { amountMinor: true } }))._sum.amountMinor ?? 0),
+        owing: await this.owing(tx, ws),
         customers: await tx.customer.count({ where: { businessId: ws.businessId } }),
         next: await tx.appointment.findMany({
           where: { ...where, status: { in: ['PENDING_CONFIRMATION', 'CONFIRMED', 'CHECKED_IN', 'IN_PROGRESS'] }, endsAt: { gt: this.clock.now() } },

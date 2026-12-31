@@ -43,6 +43,10 @@ Read `docs/SPEC.md` for requirements and `docs/STATUS.md` for what exists. Do no
 - Use logical CSS (`ms-`, `pe-`, `start-`, `text-start`). Wrap names in `<bdi>` and phone numbers or codes in `<Ltr>`. Check every screen in Urdu.
 
 ## Look and feel
+- Simple first. Five places only: Today, Calendar, Customers, Money, Salon. A new feature joins one of them; it does not get its own menu item.
+- Each screen has one main button, and each row at most one: the next step for that person. Rare choices go in `<More>` or the details window. Forms open when asked for.
+- Never leave a disabled button unexplained. Its label says what is missing.
+- `NewVisit` is the only way to add a visit and `Checkout` the only way to take money.
 - Direction: the salon mirror. Frosted panels in soft indigo and gold light, few lines, large quiet type. Tokens and the reasons are in `apps/web/src/app/globals.css`.
 - `.glass` (real blur) is for the few surfaces that float: menus, dialogs, the bottom bar, one hero panel. Lists and tables use `.pane`, which stays fast on inexpensive phones.
 - Never put a `position: fixed` element inside `.glass`; the blur traps it.

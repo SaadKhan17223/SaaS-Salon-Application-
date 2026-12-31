@@ -7,9 +7,8 @@ import { canReschedule, MAX_SERVICES, nextStatuses, servicesParam, type Appointm
 import { api, ApiError } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import type { Appointment, AppointmentDetail, Catalog, Customer, Slot, Staff } from '@/lib/types';
-import { Button, Chevron, cx, Dialog, Input, Loading, Ltr, Names, Notice, Problem, Select, Status, statusTone, str, useAction, values } from './ui';
-import { Attendance } from './commission';
-import { MoneyPanel } from './money';
+import { Button, Chevron, Chips, cx, Dialog, Input, Loading, Ltr, More, Names, Notice, Pills, Problem, Select, Status, statusTone, str, useAction, values } from './ui';
+import { Bill, Checkout } from './money';
 import { PageHead, useWorkspace } from './workspace';
 
 export const localDate = (d: string | Date, zone: string) => DateTime.fromJSDate(new Date(d), { zone }).toISODate()!;
@@ -22,16 +21,24 @@ function useRefreshAppointments() {
 }
 
 export function TimeGrid({ slots, value, onPick, timezone, empty }: { slots: Slot[] | undefined; value: string | null; onPick: (s: string) => void; timezone: string; empty: string }) {
-  const { time } = useI18n();
+  const { t, time } = useI18n();
   if (!slots) return <Loading />;
   if (!slots.length) return <Notice tone="info">{empty}</Notice>;
+  // A whole day of quarter hours is a wall of buttons, so split it the way people say it.
+  const part = (s: Slot) => { const h = DateTime.fromISO(s.startsAt, { zone: timezone }).hour; return h < 12 ? 'time.morning' : h < 17 ? 'time.afternoon' : 'time.evening'; };
+  const parts = (['time.morning', 'time.afternoon', 'time.evening'] as const).map((k) => [k, slots.filter((s) => part(s) === k)] as const).filter(([, l]) => l.length);
   return (
+    <div className="grid gap-4">
+    {parts.map(([k, list]) => <section key={k}>
+    {parts.length > 1 && <h3 className="mb-1.5 text-soft">{t(k)}</h3>}
     <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-      {slots.map((s) => (
+      {list.map((s) => (
         <button key={s.startsAt} type="button" aria-pressed={value === s.startsAt} onClick={() => onPick(s.startsAt)} className={cx('min-h-11 rounded-full border transition-colors', value === s.startsAt ? 'border-indigo bg-indigo font-semibold text-white' : 'border-white bg-white/70 shadow-[inset_0_0_0_1px_rgb(36_29_59/0.12)] hover:bg-white')}>
           {time(s.startsAt, timezone)}
         </button>
       ))}
+    </div>
+    </section>)}
     </div>
   );
 }
@@ -40,72 +47,87 @@ export function TimeGrid({ slots, value, onPick, timezone, empty }: { slots: Slo
 
 export function CalendarPage() {
   const { t, date, dateLong } = useI18n();
-  const { base, business, can } = useWorkspace();
+  const { base, business, can, staffId: mine } = useWorkspace();
   const zone = business.timezone;
   const today = localDate(new Date(), zone);
   const [day, setDay] = useState(today);
   const [view, setView] = useState<'day' | 'week'>('day');
   const [staffId, setStaffId] = useState('');
-  const [status, setStatus] = useState('');
+  const [withDead, setWithDead] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
-  const [adding, setAdding] = useState<'booking' | 'walkIn' | null>(null);
+  const [adding, setAdding] = useState<{ staffId?: string; at?: string } | null>(null);
   const all = can('appointments.read');
 
   const from = view === 'day' ? day : DateTime.fromISO(day).startOf('week').toISODate()!;
   const to = view === 'day' ? day : shift(from, 6);
-  const query = new URLSearchParams({ from, to, ...(staffId && { staffId }), ...(status && { status }) });
+  const query = new URLSearchParams({ from, to, ...(staffId && { staffId }) });
   const q = useQuery({ queryKey: ['appts', business.id, query.toString()], queryFn: () => api<Appointment[]>(`${base}/appointments?${query}`), refetchInterval: 30_000 });
   const staff = useQuery({ queryKey: ['staff', business.id], enabled: all, queryFn: () => api<Staff[]>(`${base}/staff`) });
   const noon = (iso: string) => DateTime.fromISO(iso, { zone }).set({ hour: 12 }).toJSDate();
   const step = view === 'day' ? 1 : 7;
+  const dead = q.data?.filter((a) => a.status === 'CANCELLED' || a.status === 'NO_SHOW') ?? [];
+  const rows = q.data?.filter((a) => withDead || !dead.includes(a)) ?? [];
+  const front = can('appointments.write');
+  const team = staff.data?.filter((s) => s.active) ?? [];
 
   // Staff see their own column only, even when a colleague does part of the visit.
-  const { staffId: mine } = useWorkspace();
   const chairs = all
-    ? (staff.data ?? []).filter((s) => (staffId ? s.id === staffId : s.active || q.data?.some((a) => a.services.some((x) => x.staff.id === s.id))))
-    : [...new Map((q.data ?? []).flatMap((a) => a.services).map((x) => [x.staff.id, { ...x.staff, shifts: [], breaks: [] }])).values()].filter((c) => c.id === mine);
+    ? (staff.data ?? []).filter((s) => (staffId ? s.id === staffId : s.active || rows.some((a) => a.services.some((x) => x.staff.id === s.id))))
+    : [...new Map(rows.flatMap((a) => a.services).map((x) => [x.staff.id, { ...x.staff, shifts: [], breaks: [] }])).values()].filter((c) => c.id === mine);
 
   return (
     <>
-      <PageHead title={t(all ? 'nav.calendar' : 'nav.mySchedule')}>
-        {can('appointments.write') && <><Button look="quiet" onClick={() => setAdding('walkIn')}>{t('appt.walkIn')}</Button><Button onClick={() => setAdding('booking')}>{t('appt.new')}</Button></>}
-      </PageHead>
-      {!all && <Attendance />}
-      <div className="mb-4 flex flex-wrap items-end gap-x-5 gap-y-3">
+      <PageHead title={t('nav.calendar')}>{front && <Button onClick={() => setAdding({})}>{t('visit.new')}</Button>}</PageHead>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-1">
           <Button look="quiet" className="!px-3" aria-label={t('common.previous')} onClick={() => setDay(shift(day, -step))}><Chevron back /></Button>
-          <Button look="quiet" onClick={() => setDay(today)}>{t('common.today')}</Button>
+          {/* The date itself opens the date picker, so there is one control for one thing. */}
+          <label className="relative grid min-h-11 cursor-pointer place-items-center rounded-full px-3 text-center text-lg font-semibold hover:bg-white/70 has-focus-visible:outline-2 has-focus-visible:outline-indigo">
+            <span aria-hidden>{view === 'day' ? (day === today ? `${t('common.today')}, ${date(noon(day), zone)}` : dateLong(noon(day), zone)) : `${date(noon(from), zone)} – ${date(noon(to), zone)}`}</span>
+            <input type="date" aria-label={t('appt.date')} value={day} onClick={(e) => e.currentTarget.showPicker?.()} onChange={(e) => e.target.value && setDay(e.target.value)} className="absolute inset-0 size-full cursor-pointer opacity-0" />
+          </label>
           <Button look="quiet" className="!px-3" aria-label={t('common.next')} onClick={() => setDay(shift(day, step))}><Chevron /></Button>
+          {day !== today && <Button look="plain" onClick={() => setDay(today)}>{t('common.today')}</Button>}
         </div>
-        <input type="date" aria-label={t('appt.date')} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} className="control !w-auto" />
-        <div className="flex rounded-full bg-white/60 p-1 shadow-[inset_0_0_0_1px_rgb(36_29_59/0.12)]">
-          {(['day', 'week'] as const).map((v) => <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={cx('min-h-9 rounded-full px-4 transition-colors', view === v && 'bg-indigo font-semibold text-white')}>{t(`appt.${v}`)}</button>)}
-        </div>
-        {all && <select aria-label={t('appt.staff')} value={staffId} onChange={(e) => setStaffId(e.target.value)} className="control !w-auto"><option value="">{t('appt.staff')}: {t('common.all')}</option>{staff.data?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}
-        <select aria-label={t('appt.status')} value={status} onChange={(e) => setStatus(e.target.value)} className="control !w-auto">
-          <option value="">{t('appt.status')}: {t('common.all')}</option>
-          {(['PENDING_CONFIRMATION', 'CONFIRMED', 'CHECKED_IN', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'NO_SHOW'] as const).map((s) => <option key={s} value={s}>{t(`status.${s}`)}</option>)}
-        </select>
+        <Pills label={t('nav.calendar')} value={view} onChange={setView} options={[['day', t('appt.day')], ['week', t('appt.week')]]} />
       </div>
-      <h2 className="mb-3 text-xl">{view === 'day' ? dateLong(noon(day), zone) : `${date(noon(from), zone)} – ${date(noon(to), zone)}`}</h2>
+      {all && team.length > 1 && <Pills label={t('appt.staff')} className="mb-4" value={staffId} onChange={setStaffId} options={[['', t('common.all')], ...team.map((s) => [s.id, <bdi key={s.id}>{s.name.split(' ')[0]}</bdi>] as const)]} />}
       <Problem error={q.error ?? staff.error} retry={() => { q.refetch(); staff.refetch(); }} />
       {!q.data ? !q.error && <Loading /> : view === 'week' ? (
-        <WeekList from={from} rows={q.data} zone={zone} onOpen={setOpen} />
-      ) : chairs.length ? (
-        <DayGrid day={day} rows={q.data} chairs={chairs} zone={zone} onOpen={setOpen} />
+        <WeekList from={from} rows={rows} zone={zone} onOpen={setOpen} />
       ) : (
-        <p className="text-soft">{t(all ? 'appt.noStaff' : 'appt.empty')}</p>
+        <>
+          <div className="md:hidden"><DayList rows={rows} zone={zone} onOpen={setOpen} /></div>
+          {chairs.length ? <div className="hidden md:block">{front && <p className="mb-2 text-soft">{t('cal.hint')}</p>}<DayGrid day={day} rows={rows} chairs={chairs} zone={zone} onOpen={setOpen} onEmpty={front && day >= today ? (id, at) => setAdding({ staffId: id, at }) : undefined} /></div> : <p className="hidden text-soft md:block">{t(all ? 'appt.noStaff' : 'appt.empty')}</p>}
+        </>
       )}
+      {dead.length > 0 && <Button look="plain" className="mt-3" onClick={() => setWithDead(!withDead)}>{t(withDead ? 'cal.hideDead' : 'cal.showDead', { n: dead.length })}</Button>}
       {open && <AppointmentDialog id={open} onClose={() => setOpen(null)} />}
-      {adding && <NewAppointmentDialog mode={adding} initialDate={day < today ? today : day} onClose={() => setAdding(null)} />}
+      {adding && <NewVisit initialDate={day < today ? today : day} initialStaff={adding.staffId} initialAt={adding.at} onClose={() => setAdding(null)} />}
     </>
+  );
+}
+
+/** Phones read a day from top to bottom. Columns of chairs need a wide screen. */
+function DayList({ rows, zone, onOpen }: { rows: Appointment[]; zone: string; onOpen: (id: string) => void }) {
+  const { t, time } = useI18n();
+  if (!rows.length) return <p className="text-soft">{t('appt.empty')}</p>;
+  return (
+    <ul className="pane divide-y divide-rule">
+      {rows.map((a) => (
+        <li key={a.id}><button type="button" onClick={() => onOpen(a.id)} className="grid w-full grid-cols-[4.75rem_1fr] gap-x-3 gap-y-1 px-4 py-3 text-start">
+          <span className="font-semibold">{time(a.startsAt, zone)}</span>
+          <span className="min-w-0"><bdi className="block truncate font-medium">{a.customer.name}</bdi><span className="block text-soft"><Names list={[...a.services.map((s) => s.serviceName), ...a.services.map((s) => s.staff.name)]} /></span><span className="mt-1 block"><Status value={a.status} /></span></span>
+        </button></li>
+      ))}
+    </ul>
   );
 }
 
 const PX_PER_MIN = 1.5;
 type Chair = Pick<Staff, 'id' | 'name' | 'shifts' | 'breaks'>;
 
-function DayGrid({ day, rows, chairs, zone, onOpen }: { day: string; rows: Appointment[]; chairs: Chair[]; zone: string; onOpen: (id: string) => void }) {
+function DayGrid({ day, rows, chairs, zone, onOpen, onEmpty }: { day: string; rows: Appointment[]; chairs: Chair[]; zone: string; onOpen: (id: string) => void; onEmpty?: (staffId: string, at: string) => void }) {
   const { t, time } = useI18n();
   const start = DateTime.fromISO(day, { zone }).startOf('day');
   const min = (iso: string) => DateTime.fromISO(iso).diff(start, 'minutes').minutes;
@@ -131,7 +153,7 @@ function DayGrid({ day, rows, chairs, zone, onOpen }: { day: string; rows: Appoi
         {chairs.map((c) => {
           const shifts = todays(c, 'shifts');
           return (
-            <ul key={c.id} aria-label={c.name} className="relative border-s border-rule" style={{ height, backgroundImage: `repeating-linear-gradient(to bottom, var(--color-rule) 0 1px, transparent 1px ${60 * PX_PER_MIN}px)` }}>
+            <ul key={c.id} aria-label={c.name} onClick={(e) => { if (e.target === e.currentTarget) onEmpty?.(c.id, start.plus({ minutes: first * 60 + Math.floor(e.nativeEvent.offsetY / PX_PER_MIN / 30) * 30 }).toUTC().toISO()!); }} className={cx('relative border-s border-rule', onEmpty && 'cursor-pointer')} style={{ height, backgroundImage: `repeating-linear-gradient(to bottom, var(--color-rule) 0 1px, transparent 1px ${60 * PX_PER_MIN}px)` }}>
               {/* Time off the chair is shaded, so free space reads as bookable. */}
               {[...shifts, { startMin: last * 60, endMin: last * 60 }].reduce<{ at: number; gaps: [number, number][] }>((a, s) => ({ at: s.endMin, gaps: s.startMin > a.at ? [...a.gaps, [a.at, s.startMin]] : a.gaps }), { at: first * 60, gaps: [] }).gaps
                 .concat(todays(c, 'breaks').map((b) => [b.startMin, b.endMin]))
@@ -185,75 +207,98 @@ function WeekList({ from, rows, zone, onOpen }: { from: string; rows: Appointmen
 
 // ---------- One appointment ----------
 
-export function AppointmentDialog({ id, onClose }: { id: string; onClose: () => void }) {
+const START: AppointmentStatus[] = ['CHECKED_IN', 'IN_PROGRESS'];
+/** Starting a confirmed visit also marks the customer as arrived, so the record stays complete. */
+export function useVisitStatus() {
+  const { base } = useWorkspace();
+  const refresh = useRefreshAppointments();
+  return async (a: { id: string; status: AppointmentStatus }, to: AppointmentStatus, reason = '') => {
+    const steps = to === 'IN_PROGRESS' && a.status !== 'CHECKED_IN' ? (a.status === 'PENDING_CONFIRMATION' ? ['CONFIRMED' as const, ...START] : START) : [to];
+    try {
+      for (const status of steps) await api(`${base}/appointments/${a.id}/status`, { body: { status, reason } });
+    } finally {
+      await refresh();
+    }
+  };
+}
+
+/** One visit: what it is, the next thing to do, and everything else out of the way. */
+export function AppointmentDialog({ id, onClose, pay }: { id: string; onClose: () => void; pay?: boolean }) {
   const { t, time, dateLong, dateTime, money } = useI18n();
-  const { base, business, can } = useWorkspace();
+  const { base, business, can, staffId } = useWorkspace();
   const zone = business.timezone;
   const refresh = useRefreshAppointments();
+  const setStatus = useVisitStatus();
   const q = useQuery({ queryKey: ['appts', business.id, 'one', id], queryFn: () => api<AppointmentDetail>(`${base}/appointments/${id}`) });
-  const [moving, setMoving] = useState(false);
-  const [ending, setEnding] = useState<AppointmentStatus | null>(null);
+  const [view, setView] = useState<'visit' | 'move' | 'pay' | 'CANCELLED' | 'NO_SHOW'>(pay ? 'pay' : 'visit');
   const [reason, setReason] = useState('');
   const a = q.data;
-  const act = useAction(async (status: AppointmentStatus) => {
-    await api(`${base}/appointments/${id}/status`, { body: { status, reason } });
-    setEnding(null);
-    await refresh();
-  });
+  const act = useAction(async (status: AppointmentStatus) => { await setStatus(a!, status, reason); setView('visit'); });
   if (!a) return <Dialog title={t('common.loading')} onClose={onClose}>{q.error ? <Problem error={q.error} /> : <Loading />}</Dialog>;
 
   const front = can('appointments.write');
-  const next = nextStatuses(a.status).filter((s) => front || s === 'IN_PROGRESS' || s === 'COMPLETED');
-  const ends = (s: AppointmentStatus) => s === 'CANCELLED' || s === 'NO_SHOW';
+  const takesMoney = can('payments.write');
+  const next = nextStatuses(a.status);
+  const isToday = localDate(a.startsAt, zone) <= localDate(new Date(), zone);
+  const last = front || a.services.at(-1)?.staff.id === staffId;
+  if (view === 'pay' && takesMoney && a.status !== 'CANCELLED' && a.status !== 'NO_SHOW') return <Dialog title={a.customer.name} onClose={onClose}><Checkout a={a} onBack={() => (pay ? onClose() : setView('visit'))} onDone={() => setView('visit')} /></Dialog>;
+  const main = a.status === 'PENDING_CONFIRMATION' ? front && <Button className="w-full text-lg" busy={act.busy} onClick={() => act.run('CONFIRMED')}>{t('action.CONFIRMED')}</Button>
+    : a.status === 'IN_PROGRESS' ? last && <Button className="w-full text-lg" busy={act.busy} onClick={() => (takesMoney ? setView('pay') : act.run('COMPLETED'))}>{t('visit.finish')}</Button>
+    : (a.status === 'CHECKED_IN' || (a.status === 'CONFIRMED' && isToday)) && (front || a.status === 'CHECKED_IN') && <Button className="w-full text-lg" busy={act.busy} onClick={() => act.run('IN_PROGRESS')}>{t('visit.start')}</Button>;
   return (
     <Dialog title={a.customer.name} onClose={onClose}>
       <div className="grid gap-5">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <Status value={a.status} /><span className="text-soft">{t(`appt.source.${a.source}`)}</span>
-          {a.customer.phone && <a href={`tel:${a.customer.phone}`} className="text-indigo underline"><Ltr>{a.customer.phone}</Ltr></a>}
-          {can('customers.read') && <Link href={`/app/${business.id}/customers/${a.customer.id}`} className="text-indigo underline">{t('cust.history')}</Link>}
+        <div className="-mt-3 grid gap-2">
+          <p className="text-lg">{dateLong(a.startsAt, zone)}, {time(a.startsAt, zone)} – {time(a.endsAt, zone)}</p>
+          <p className="flex flex-wrap items-center gap-x-4 gap-y-1"><Status value={a.status} />{a.customer.phone && <a href={`tel:${a.customer.phone}`} className="text-indigo underline"><Ltr>{a.customer.phone}</Ltr></a>}</p>
+          {a.notes && <p dir="auto" className="rounded-2xl bg-gold-tint px-4 py-2.5">{a.notes}</p>}
         </div>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5">
-          <dt className="text-soft">{t('appt.time')}</dt><dd>{dateLong(a.startsAt, zone)}, {time(a.startsAt, zone)} – {time(a.endsAt, zone)}</dd>
-          <dt className="text-soft">{t('appt.reference')}</dt><dd><Ltr>{a.reference}</Ltr></dd>
-          {a.notes && <><dt className="text-soft">{t('appt.notes')}</dt><dd dir="auto">{a.notes}</dd></>}
-        </dl>
         <ul className="border-y border-rule" aria-label={t('appt.services')}>
           {a.services.map((x) => (
-            <li key={x.id} className="grid grid-cols-[1fr_auto] gap-x-4 border-b border-rule py-2 last:border-b-0"><bdi className="font-medium">{x.serviceName}</bdi><span>{money(x.priceMinor, a.currency)}</span><span className="text-soft">{time(x.startsAt, zone)}, <bdi>{x.staff.name}</bdi></span></li>
+            <li key={x.id} className="grid grid-cols-[1fr_auto] gap-x-4 border-b border-rule py-2 last:border-b-0"><span><bdi className="font-medium">{x.serviceName}</bdi> <bdi className="text-soft">{x.staff.name}</bdi></span><span>{money(x.priceMinor, a.currency)}</span></li>
           ))}
           {a.services.length > 1 && <li className="flex justify-between py-2 font-semibold"><span>{t('appt.total')}</span><span>{money(a.priceMinor, a.currency)}</span></li>}
         </ul>
-        {(can('payments.write') || can('payments.refund')) && <MoneyPanel a={a} />}
+        {(takesMoney || can('payments.refund')) && <Bill a={a} onPay={() => setView('pay')} />}
         <Problem error={act.error} />
-        {ending ? (
-          <form onSubmit={(e) => { e.preventDefault(); act.run(ending); }} className="grid gap-3 pane p-4">
+        {view === 'CANCELLED' || view === 'NO_SHOW' ? (
+          <form onSubmit={(e) => { e.preventDefault(); act.run(view); }} className="grid gap-3">
             <Input label={t('appt.reason')} optional value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
-            <div className="flex flex-wrap gap-2"><Button type="submit" look="danger" busy={act.busy}>{t(`action.${ending as 'CANCELLED' | 'NO_SHOW'}`)}</Button><Button look="plain" onClick={() => setEnding(null)}>{t('common.back')}</Button></div>
+            <div className="flex flex-wrap gap-2"><Button type="submit" look="danger" busy={act.busy}>{t(`action.${view}`)}</Button><Button look="plain" onClick={() => setView('visit')}>{t('common.back')}</Button></div>
           </form>
-        ) : moving ? (
-          <MoveForm a={a} onBack={() => setMoving(false)} onDone={async () => { setMoving(false); await refresh(); }} />
+        ) : view === 'move' ? (
+          <MoveForm a={a} onBack={() => setView('visit')} onDone={async () => { setView('visit'); await refresh(); }} />
         ) : (
-          <div className="flex flex-wrap gap-2">
-            {next.map((s) => <Button key={s} look={ends(s) ? 'danger' : 'primary'} busy={act.busy} onClick={() => (ends(s) ? setEnding(s) : act.run(s))}>{t(`action.${s as Exclude<AppointmentStatus, 'PENDING_CONFIRMATION'>}`)}</Button>)}
-            {front && canReschedule(a.status) && <Button look="quiet" onClick={() => setMoving(true)}>{t('appt.reschedule')}</Button>}
-          </div>
+          <>
+            {main}
+            {front && next.length > 0 && a.status !== 'IN_PROGRESS' && (
+              <div className="flex flex-wrap gap-2">
+                {canReschedule(a.status) && <Button look={main ? 'quiet' : 'primary'} onClick={() => setView('move')}>{t('appt.reschedule')}</Button>}
+                {next.includes('CHECKED_IN') && isToday && <Button look="quiet" busy={act.busy} onClick={() => act.run('CHECKED_IN')}>{t('visit.arrived')}</Button>}
+                {next.includes('NO_SHOW') && isToday && <Button look="danger" onClick={() => setView('NO_SHOW')}>{t('action.NO_SHOW')}</Button>}
+                {next.includes('CANCELLED') && <Button look="danger" onClick={() => setView('CANCELLED')}>{t('action.CANCELLED')}</Button>}
+              </div>
+            )}
+            <More label={t('visit.details')}>
+              <div className="grid gap-3">
+                <p className="flex flex-wrap gap-x-4"><span>{t(`appt.source.${a.source}`)}, {t('appt.reference')} <Ltr>{a.reference}</Ltr></span>{can('customers.read') && <Link href={`/app/${business.id}/customers/${a.customer.id}`} className="text-indigo underline">{t('visit.customer')}</Link>}</p>
+                {front && !isToday && a.status === 'CONFIRMED' && <Button look="quiet" className="justify-self-start" busy={act.busy} onClick={() => act.run('IN_PROGRESS')}>{t('visit.startEarly')}</Button>}
+                <ol className="grid gap-1.5" aria-label={t('appt.history')}>
+                  {a.events.map((e) => (
+                    <li key={e.id} className="grid grid-cols-[8.5rem_1fr] gap-3">
+                      <span className="text-soft">{dateTime(e.createdAt, zone)}</span>
+                      <span>
+                        {e.type === 'status' && e.toStatus ? t(`status.${e.toStatus}`) : e.type === 'rescheduled' && e.data ? t('appt.event.rescheduled', { from: dateTime(e.data.from.startsAt, zone), to: dateTime(e.data.to.startsAt, zone) }) : t('appt.event.created')}{' '}
+                        <span className="text-soft">{e.actorKind === 'CUSTOMER' ? t('appt.byGuest') : e.actorName ? t('appt.by', { name: e.actorName }) : ''}</span>
+                        {e.reason && <span className="block" dir="auto">{e.reason}</span>}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            </More>
+          </>
         )}
-        <section>
-          <h3 className="mb-2 font-semibold">{t('appt.history')}</h3>
-          <ol className="grid gap-1.5">
-            {a.events.map((e) => (
-              <li key={e.id} className="grid grid-cols-[8.5rem_1fr] gap-3">
-                <span className="text-soft">{dateTime(e.createdAt, zone)}</span>
-                <span>
-                  {e.type === 'status' && e.toStatus ? t(`status.${e.toStatus}`) : e.type === 'rescheduled' && e.data ? t('appt.event.rescheduled', { from: dateTime(e.data.from.startsAt, zone), to: dateTime(e.data.to.startsAt, zone) }) : t('appt.event.created')}{' '}
-                  <span className="text-soft">{e.actorKind === 'CUSTOMER' ? t('appt.byGuest') : e.actorName ? t('appt.by', { name: e.actorName }) : ''}</span>
-                  {e.reason && <span className="block" dir="auto">{e.reason}</span>}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </section>
       </div>
     </Dialog>
   );
@@ -289,41 +334,50 @@ function MoveForm({ a, onBack, onDone }: { a: Appointment; onBack: () => void; o
   );
 }
 
-// ---------- New appointment ----------
+// ---------- New visit ----------
 
-export function NewAppointmentDialog({ onClose, mode = 'booking', initialDate }: { onClose: () => void; mode?: 'booking' | 'walkIn' | 'queue'; initialDate?: string }) {
-  const walkIn = mode !== 'booking';
-  const { t, locale, duration, money } = useI18n();
+type When = 'later' | 'now' | 'queue';
+
+/** The only way to add a visit: who, what, when. `when` also decides whether it is a booking, a walk-in or a place in line. */
+export function NewVisit({ onClose, initialWhen = 'later', initialDate, initialStaff = '', initialAt }: { onClose: () => void; initialWhen?: When; initialDate?: string; initialStaff?: string; initialAt?: string }) {
+  const { t, locale, duration, money, time } = useI18n();
   const { base, business } = useWorkspace();
   const refresh = useRefreshAppointments();
+  const setStatus = useVisitStatus();
   const today = localDate(new Date(), business.timezone);
   const [customer, setCustomer] = useState<Customer | null>(null);
-  const [rows, setRows] = useState([{ serviceId: '', staffId: '' }]);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [staffId, setStaffId] = useState(initialStaff);
+  const [split, setSplit] = useState<Record<string, string> | null>(null);
+  const [when, setWhen] = useState<When>(initialWhen);
   const [date, setDate] = useState(initialDate ?? today);
-  const [startsAt, pick] = useState<string | null>(null);
+  const [chosenAt, pick] = useState<string | null>(initialAt ?? null);
   const [notes, setNotes] = useState('');
   const key = useRef(crypto.randomUUID());
   const catalog = useQuery({ queryKey: ['services', business.id], queryFn: () => api<Catalog>(`${base}/services`) });
   const staff = useQuery({ queryKey: ['staff', business.id], queryFn: () => api<Staff[]>(`${base}/staff`) });
-  const chosen = rows.filter((x) => x.serviceId).map((x) => ({ serviceId: x.serviceId, staffId: x.staffId || null }));
+  const team = staff.data?.filter((s) => s.active) ?? [];
+  const offered = catalog.data?.services.filter((s) => s.active && s.staffIds.length) ?? [];
+  const services = picked.flatMap((id) => offered.filter((s) => s.id === id));
+  const able = team.filter((s) => picked.every((id) => s.serviceIds.includes(id)));
+  // Someone waiting in line asks for one person, or anyone.
+  const perService = when !== 'queue' ? split : null;
+  const one = able.some((s) => s.id === staffId) ? staffId : '';
+  const chosen = picked.map((serviceId) => ({ serviceId, staffId: (perService ? perService[serviceId] : one) || null }));
   const param = servicesParam(chosen);
-  const oneStaff = mode === 'queue'; // Someone waiting asks for one person, or anyone.
-  const change = (k: number, next: { serviceId: string; staffId: string } | null) => {
-    const changed = rows.flatMap((x, n) => (n === k ? (next ? [next] : []) : [x]));
-    setRows(oneStaff ? changed.map((x) => ({ ...x, staffId: next && next.serviceId === rows[k]?.serviceId ? next.staffId : '' })) : changed);
-    pick(null);
-  };
   const slots = useQuery({
     queryKey: ['appts', business.id, 'slots', param, date],
-    enabled: chosen.length > 0 && !walkIn,
+    enabled: picked.length > 0 && when === 'later',
     queryFn: () => api<Slot[]>(`${base}/availability?${new URLSearchParams({ services: param, date })}`),
   });
+  const startsAt = slots.data?.find((s) => chosenAt && new Date(s.startsAt).getTime() === new Date(chosenAt).getTime())?.startsAt ?? null;
   // A changed form is a new request; an unchanged retry must reuse its key.
-  useEffect(() => { key.current = crypto.randomUUID(); }, [customer, param, startsAt, notes]);
+  useEffect(() => { key.current = crypto.randomUUID(); }, [customer, param, startsAt, notes, when]);
   const go = useAction(async () => {
-    const body = { customerId: customer!.id, services: chosen, notes, ...(walkIn ? {} : { startsAt }) };
+    const body = { customerId: customer!.id, services: chosen, notes, ...(when === 'later' ? { startsAt } : {}) };
     try {
-      await api(`${base}/${{ booking: 'appointments', walkIn: 'walk-ins', queue: 'queue' }[mode]}`, { body, key: key.current });
+      const made = await api<{ id: string; status: AppointmentStatus }>(`${base}/${{ later: 'appointments', now: 'walk-ins', queue: 'queue' }[when]}`, { body, key: key.current });
+      if (when === 'now' && made.status === 'CHECKED_IN') await setStatus(made, 'IN_PROGRESS');
     } catch (e) {
       if (e instanceof ApiError && e.code === 'SLOT_TAKEN') { pick(null); await slots.refetch(); }
       throw e;
@@ -331,43 +385,68 @@ export function NewAppointmentDialog({ onClose, mode = 'booking', initialDate }:
     await refresh();
     onClose();
   });
-  const offered = catalog.data?.services.filter((s) => s.active && s.staffIds.length) ?? [];
-  const total = (of: (s: Catalog['services'][number]) => number) => offered.filter((s) => chosen.some((c) => c.serviceId === s.id)).reduce((n, s) => n + of(s), 0);
+  const names = (s: Catalog['services'][number]) => (locale === 'ur' && s.nameUr) || s.name;
+  const missing = !customer ? 'visit.needCustomer' : !picked.length ? 'visit.needService' : when === 'later' && !startsAt ? 'visit.needTime' : null;
   return (
-    <Dialog title={t(mode === 'queue' ? 'queue.add' : walkIn ? 'appt.walkIn' : 'appt.new')} onClose={onClose}>
-      <div className="grid gap-5">
-        {mode === 'walkIn' && <p className="text-soft">{t('appt.walkInHint')}</p>}
+    <Dialog title={t('visit.new')} onClose={onClose}>
+      <div className="grid gap-6">
+        <Pills label={t('visit.when')} className="!w-full" value={when} onChange={(w) => { setWhen(w); go.clear(); }} options={[['later', t('visit.later')], ['now', t('visit.now')], ['queue', t('visit.queue')]]} />
         <CustomerPicker value={customer} onChange={setCustomer} />
-        <div className="grid gap-4">
-          {rows.map((x, k) => (
-            <div key={k} className="grid gap-4 border-b border-rule pb-4 sm:grid-cols-2">
-              <Select label={t('appt.service')} value={x.serviceId} onChange={(e) => change(k, { serviceId: e.target.value, staffId: '' })}>
-                <option value="" disabled />
-                {offered.filter((s) => s.id === x.serviceId || !chosen.some((c) => c.serviceId === s.id)).map((s) => <option key={s.id} value={s.id}>{(locale === 'ur' && s.nameUr) || s.name}, {duration(s.durationMin)}, {money(s.priceMinor, s.currency)}</option>)}
-              </Select>
-              {(!oneStaff || k === 0) && <Select label={t('appt.staff')} value={x.staffId} onChange={(e) => change(k, { ...x, staffId: e.target.value })}>
-                <option value="">{t('common.any')}</option>
-                {staff.data?.filter((s) => s.active && (oneStaff ? chosen.every((c) => s.serviceIds.includes(c.serviceId)) : !x.serviceId || s.serviceIds.includes(x.serviceId))).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </Select>}
-              {rows.length > 1 && <Button look="plain" className="justify-self-start" onClick={() => change(k, null)}>{t('common.remove')}</Button>}
-            </div>
-          ))}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <Button look="quiet" disabled={chosen.length < rows.length || rows.length >= Math.min(MAX_SERVICES, offered.length)} onClick={() => { setRows(oneStaff ? [...rows, { serviceId: '', staffId: '' }].map((x) => ({ ...x, staffId: '' })) : [...rows, { serviceId: '', staffId: '' }]); pick(null); }}>{t('appt.addService')}</Button>
-            {chosen.length > 1 && <p><span className="text-soft">{t('appt.total')}</span> <strong>{money(total((s) => s.priceMinor), business.currency)}</strong>, {duration(total((s) => s.durationMin))}</p>}
-          </div>
-        </div>
-        {!walkIn && (
-          <>
-            <Input label={t('appt.date')} type="date" min={today} value={date} onChange={(e) => { setDate(e.target.value); pick(null); }} />
-            <div><p className="mb-2 font-medium">{t('appt.time')}</p>{chosen.length ? <TimeGrid slots={slots.data} value={startsAt} onPick={pick} timezone={business.timezone} empty={t('appt.noTimes')} /> : <p className="text-soft">{t('appt.pickService')}</p>}</div>
-          </>
+        <section>
+          <h3 className="mb-2 font-medium">{t('appt.services')}</h3>
+          {!catalog.data ? <Loading /> : <Services list={offered} picked={picked} name={names} toggle={(id) => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : picked.length < MAX_SERVICES ? [...picked, id] : picked)} />}
+          {picked.length > 0 && <p role="status" className="mt-2"><strong>{money(services.reduce((n, s) => n + s.priceMinor, 0), business.currency)}</strong>, {duration(services.reduce((n, s) => n + s.durationMin, 0))}</p>}
+        </section>
+        {picked.length > 0 && (
+          <section className="grid gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-4"><h3 className="font-medium">{t('appt.staff')}</h3>{picked.length > 1 && when !== 'queue' && <Button look="plain" onClick={() => setSplit(split ? null : {})}>{t(split ? 'visit.onePerson' : 'visit.perService')}</Button>}</div>
+            {perService ? <div className="grid gap-3 sm:grid-cols-2">{services.map((s) => <Select key={s.id} label={names(s)} value={perService[s.id] ?? ''} onChange={(e) => setSplit({ ...perService, [s.id]: e.target.value })}><option value="">{t('visit.anyone')}</option>{team.filter((p) => p.serviceIds.includes(s.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>)}</div>
+              : <Chips label={t('appt.staff')} value={one} onChange={setStaffId} options={[['', t('visit.anyone')], ...able.map((s) => [s.id, <bdi key={s.id}>{s.name}</bdi>] as const)]} />}
+          </section>
         )}
-        <Input label={t('appt.notes')} optional value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} />
-        <Problem error={go.error ?? slots.error} />
-        <Button busy={go.busy} disabled={!customer || chosen.length !== rows.length || (!walkIn && !startsAt)} onClick={() => go.run()}>{t(mode === 'queue' ? 'queue.add' : walkIn ? 'appt.startNow' : 'appt.book')}</Button>
+        {when === 'later' && picked.length > 0 && (
+          <section className="grid gap-3"><h3 className="font-medium">{t('visit.when')}</h3><DayPicker value={date} onChange={setDate} timezone={business.timezone} maxDays={365} /><TimeGrid slots={slots.data} value={startsAt} onPick={pick} timezone={business.timezone} empty={t('appt.noTimes')} /></section>
+        )}
+        <More label={t('visit.note')}><Input label={t('appt.notes')} optional value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} /></More>
+        <Problem error={go.error ?? slots.error ?? catalog.error ?? staff.error} />
+        <div className="sticky bottom-3 grid"><Button className="text-lg" busy={go.busy} disabled={!!missing} onClick={() => go.run()}>{missing ? t(missing) : when === 'later' ? t('visit.bookAt', { time: time(startsAt!, business.timezone) }) : t(when === 'now' ? 'visit.startNow' : 'visit.addToQueue')}</Button></div>
       </div>
     </Dialog>
+  );
+}
+
+function Services({ list, picked, name, toggle }: { list: Catalog['services']; picked: string[]; name: (s: Catalog['services'][number]) => string; toggle: (id: string) => void }) {
+  const { t, money } = useI18n();
+  const [text, setText] = useState('');
+  const shown = list.filter((s) => picked.includes(s.id) || `${s.name} ${s.nameUr ?? ''}`.toLowerCase().includes(text.trim().toLowerCase()));
+  return (
+    <div className="grid gap-2">
+      {list.length > 10 && <input type="search" aria-label={t('visit.findService')} placeholder={t('visit.findService')} value={text} onChange={(e) => setText(e.target.value)} className="control" />}
+      <div className="flex max-h-60 flex-wrap gap-2 overflow-y-auto p-0.5">
+        {shown.map((s) => <button key={s.id} type="button" aria-pressed={picked.includes(s.id)} onClick={() => toggle(s.id)} className={cx('min-h-11 rounded-2xl border px-3.5 py-1.5 text-start leading-snug transition-colors', picked.includes(s.id) ? 'border-indigo bg-indigo text-white' : 'border-white bg-white/70 shadow-[inset_0_0_0_1px_rgb(36_29_59/0.12)] hover:bg-white')}><bdi className="block font-medium">{name(s)}</bdi><span className="block text-sm">{money(s.priceMinor, s.currency)}</span></button>)}
+      </div>
+    </div>
+  );
+}
+
+/** Two weeks of days as large targets, plus a date field for anything further. */
+export function DayPicker({ value, onChange, timezone, maxDays }: { value: string; onChange: (d: string) => void; timezone: string; maxDays: number }) {
+  const { t, weekday } = useI18n();
+  const today = DateTime.now().setZone(timezone).startOf('day');
+  const near = Array.from({ length: Math.min(14, maxDays + 1) }, (_, i) => today.plus({ days: i }));
+  const far = !near.some((d) => d.toISODate() === value);
+  const [other, setOther] = useState(far);
+  return (
+    <div className="grid min-w-0 gap-2">
+      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2">
+        {near.map((d) => {
+          const iso = d.toISODate()!;
+          return <button key={iso} type="button" aria-pressed={iso === value} onClick={() => onChange(iso)} className={cx('min-w-16 shrink-0 rounded-2xl border px-2 py-2 text-center transition-colors', iso === value ? 'border-indigo bg-indigo text-white' : 'border-white bg-white/70 shadow-[inset_0_0_0_1px_rgb(36_29_59/0.1)] hover:bg-white')}><span className="block text-sm">{weekday(d.weekday, 'short')}</span><span className="block text-lg font-semibold">{d.day}</span></button>;
+        })}
+        {maxDays > 13 && !other && <button type="button" onClick={() => setOther(true)} className="min-w-24 shrink-0 rounded-2xl px-3 font-semibold text-indigo">{t('visit.otherDate')}</button>}
+      </div>
+      {(other || far) && <input type="date" aria-label={t('appt.date')} value={value} min={today.toISODate()!} max={today.plus({ days: maxDays }).toISODate()!} onChange={(e) => e.target.value && onChange(e.target.value)} className="control !w-auto justify-self-start" />}
+    </div>
   );
 }
 
@@ -381,16 +460,16 @@ function CustomerPicker({ value, onChange }: { value: Customer | null; onChange:
     return <div className="flex items-center justify-between gap-3 pane px-4 py-2"><span><bdi className="font-semibold">{value.name}</bdi> {value.phone && <span className="text-soft"><Ltr>{value.phone}</Ltr></span>}</span><Button look="plain" onClick={() => onChange(null)}>{t('book.change')}</Button></div>;
   }
   if (adding) return <CustomerForm initialName={/\d/.test(text) ? '' : text} initialPhone={/\d/.test(text) ? text : ''} onDone={(c) => { onChange(c); setAdding(false); }} onBack={() => setAdding(false)} />;
+  const typed = text.trim();
   return (
     <div className="grid gap-2">
       <Input label={t('appt.customer')} type="search" placeholder={t('appt.findCustomer')} value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />
-      {text.trim().length > 1 && q.data && (
+      {typed.length > 1 && q.data && q.data.items.length > 0 && (
         <ul className="divide-y divide-rule pane">
           {q.data.items.slice(0, 5).map((c) => <li key={c.id}><button type="button" onClick={() => onChange(c)} className="flex min-h-11 w-full justify-between gap-3 px-4 py-2 text-start hover:bg-lilac"><bdi>{c.name}</bdi>{c.phone && <Ltr>{c.phone}</Ltr>}</button></li>)}
-          {!q.data.items.length && <li className="px-4 py-2.5 text-soft">{t('cust.none')}</li>}
         </ul>
       )}
-      <Button look="quiet" className="justify-self-start" onClick={() => setAdding(true)}>{t('appt.newCustomer')}</Button>
+      <Button look="quiet" className="justify-self-start" onClick={() => setAdding(true)}>{typed.length > 1 ? t('visit.addNamed', { name: `\u2068${typed}\u2069` }) : t('appt.newCustomer')}</Button>
     </div>
   );
 }
@@ -413,7 +492,8 @@ export function CustomerForm({ initialName = '', initialPhone = '', onDone, onBa
   return (
     <form onSubmit={(e) => { e.stopPropagation(); a.run(values(e), false); }} className="grid gap-4 pane p-4">
       <Input label={t('cust.name')} name="name" defaultValue={initialName} maxLength={120} autoFocus />
-      <div className="grid gap-4 sm:grid-cols-2"><Input label={t('cust.phone')} name="phone" type="tel" optional defaultValue={initialPhone} /><Input label={t('auth.email')} name="email" type="email" optional /></div>
+      <Input label={t('cust.phone')} name="phone" type="tel" optional defaultValue={initialPhone} />
+      <More label={t('visit.addEmail')}><Input label={t('auth.email')} name="email" type="email" optional /></More>
       <Problem error={a.error} />
       {matches.length > 0 && (
         <Notice tone="info"><p>{t('cust.duplicate')}</p><div className="mt-2 flex flex-wrap gap-2">{matches.map((m) => <Button key={m.id} onClick={() => onDone(m)}>{t('cust.useExisting', { name: m.name })}</Button>)}<Button look="quiet" onClick={() => a.run(last.current!, true)}>{t('cust.addAnyway')}</Button></div></Notice>

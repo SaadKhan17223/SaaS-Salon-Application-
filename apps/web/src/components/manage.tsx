@@ -1,6 +1,8 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { DateTime } from 'luxon';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { currencyExponent, MANAGER_GRANTABLE, parseMoney, PAYMENT_METHODS, type Interval, type Permission, type Role } from '@salon/contracts';
 import type { Key } from '@salon/i18n';
@@ -9,8 +11,9 @@ import { useI18n } from '@/lib/i18n';
 import type { Catalog, Service, Staff } from '@/lib/types';
 import { Attendance } from './commission';
 import { ScheduleEditor } from './schedule-editor';
-import { Button, Check, Dialog, Input, Loading, Ltr, Notice, Problem, Select, str, useAction, values } from './ui';
-import { PageHead, useExport, useWorkspace } from './workspace';
+import { Button, Check, Chevron, Dialog, Input, Loading, Ltr, More, Notice, Problem, Select, str, useAction, values } from './ui';
+import { allowed, BackToSalon, PageHead, SALON, useExport, useWorkspace } from './workspace';
+import { Icon } from './icons';
 
 function useCatalog() {
   const { base, business } = useWorkspace();
@@ -25,7 +28,7 @@ function useCatalog() {
 // ---------- Services ----------
 
 export function ServicesPage() {
-  const { t, money, duration } = useI18n();
+  const { t, locale, money, duration } = useI18n();
   const { catalog, staff, reload } = useCatalog();
   const [edit, setEdit] = useState<Service | 'new' | null>(null);
   if (!catalog.data || !staff.data) return catalog.error || staff.error ? <Problem error={catalog.error ?? staff.error} /> : <Loading />;
@@ -33,6 +36,7 @@ export function ServicesPage() {
   const groups = [...categories, null].map((c) => ({ c, items: services.filter((s) => s.categoryId === (c?.id ?? null)) })).filter((g) => g.items.length);
   return (
     <>
+      <BackToSalon />
       <PageHead title={t('nav.services')}><Button onClick={() => setEdit('new')}>{t('svc.add')}</Button></PageHead>
       {!services.length && <p className="text-soft">{t('svc.empty')}</p>}
       <div className="grid gap-8">
@@ -41,14 +45,14 @@ export function ServicesPage() {
             {categories.length > 0 && <h2 className="mb-2 text-xl" dir="auto">{c?.name ?? t('svc.noCategory')}</h2>}
             <ul className="divide-y divide-rule pane">
               {items.map((s) => (
-                <li key={s.id} className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 px-4 py-3">
-                  <div className="min-w-0">
-                    <p className="flex flex-wrap gap-x-3 font-medium"><bdi>{s.name}</bdi>{s.nameUr && <bdi lang="ur" className="text-soft">{s.nameUr}</bdi>}</p>
-                    <p className="text-soft">{duration(s.durationMin)}{!s.active ? `, ${t('svc.inactive')}` : !s.visible ? `, ${t('svc.hidden')}` : ''}</p>
-                    {s.active && !s.staffIds.length && <p className="text-brick">{t('svc.nobody')}</p>}
-                  </div>
-                  <div className="flex items-center gap-4"><span className="font-semibold">{money(s.priceMinor, s.currency)}</span><Button look="plain" onClick={() => setEdit(s)}>{t('common.edit')}</Button></div>
-                </li>
+                <li key={s.id}><button type="button" onClick={() => setEdit(s)} className="flex w-full items-center justify-between gap-4 px-4 py-3 text-start hover:bg-white/70">
+                  <span className="min-w-0">
+                    <span className="flex flex-wrap gap-x-3 font-medium"><bdi>{(locale === 'ur' && s.nameUr) || s.name}</bdi></span>
+                    <span className="block text-soft">{duration(s.durationMin)}{!s.active ? `, ${t('svc.inactive')}` : !s.visible ? `, ${t('svc.hidden')}` : ''}</span>
+                    {s.active && !s.staffIds.length && <span className="block text-brick">{t('svc.nobody')}</span>}
+                  </span>
+                  <span className="flex shrink-0 items-center gap-3 text-indigo"><span className="font-semibold text-ink">{money(s.priceMinor, s.currency)}</span><Chevron /></span>
+                </button></li>
               ))}
             </ul>
           </section>
@@ -82,14 +86,12 @@ function ServiceDialog({ service: s, catalog, staff, onClose, onSaved }: { servi
     <Dialog title={t(s ? 'svc.edit' : 'svc.add')} onClose={onClose}>
       <form onSubmit={(e) => a.run(values(e))} className="grid gap-4 sm:grid-cols-2">
         <Input label={t('svc.name')} name="name" defaultValue={s?.name} maxLength={120} />
-        <Input label={t('svc.nameUr')} name="nameUr" optional defaultValue={s?.nameUr ?? ''} dir="rtl" lang="ur" maxLength={120} />
-        <Input label={t('svc.duration')} name="duration" type="number" min={5} max={720} step={5} defaultValue={s?.durationMin ?? 30} />
-        <Input label={t('svc.buffer')} name="buffer" type="number" min={0} max={240} step={5} defaultValue={s?.bufferMin ?? 0} />
         <Input label={t('svc.price', { currency: business.currency })} name="price" inputMode="decimal" dir="ltr" defaultValue={price} />
+        <Input label={t('svc.duration')} name="duration" type="number" min={5} max={720} step={5} defaultValue={s?.durationMin ?? 30} />
         <Select label={t('svc.category')} value={category} onChange={(e) => setCategory(e.target.value)}><option value="">{t('svc.noCategory')}</option>{catalog.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}<option value="new">{t('svc.newCategory')}</option></Select>
         {category === 'new' && <Input className="sm:col-span-2" label={t('svc.newCategory')} name="newCategory" maxLength={120} />}
         <fieldset className="sm:col-span-2"><legend className="font-medium">{t('svc.staff')}</legend><div className="grid sm:grid-cols-2">{staff.filter((p) => p.active || s?.staffIds.includes(p.id)).map((p) => <Check key={p.id} name="staff" value={p.id} defaultChecked={s ? s.staffIds.includes(p.id) : true} label={<bdi>{p.name}</bdi>} />)}</div></fieldset>
-        <div className="border-t border-rule pt-2 sm:col-span-2"><Check name="visible" defaultChecked={s?.visible ?? true} label={t('svc.visible')} /><Check name="active" defaultChecked={s?.active ?? true} label={t('svc.active')} /></div>
+        <More className="sm:col-span-2"><div className="grid gap-4 sm:grid-cols-2"><Input label={t('svc.nameUr')} name="nameUr" optional defaultValue={s?.nameUr ?? ''} dir="rtl" lang="ur" maxLength={120} /><Input label={t('svc.buffer')} name="buffer" type="number" min={0} max={240} step={5} defaultValue={s?.bufferMin ?? 0} /></div><Check name="visible" defaultChecked={s?.visible ?? true} label={t('svc.visible')} /><Check name="active" defaultChecked={s?.active ?? true} label={t('svc.active')} /></More>
         <div className="grid gap-4 sm:col-span-2"><Problem error={a.error} /><Button type="submit" busy={a.busy}>{t('common.save')}</Button></div>
       </form>
     </Dialog>
@@ -108,6 +110,7 @@ export function StaffPage() {
   const names = new Map(catalog.data.services.map((s) => [s.id, s.name]));
   return (
     <>
+      <BackToSalon />
       <PageHead title={t('nav.staff')}><Button onClick={() => setEdit('new')}>{t('staff.add')}</Button></PageHead>
       {!staff.data.length ? <p className="text-soft">{t('staff.empty')}</p> : (
         <ul className="divide-y divide-rule pane">
@@ -118,7 +121,7 @@ export function StaffPage() {
                 <p className="truncate text-soft" dir="auto">{s.serviceIds.map((x) => names.get(x)).join(', ')}</p>
                 {(!s.active || s.membershipId) && <p className="text-sm text-soft">{t(s.active ? 'staff.hasLogin' : 'staff.inactive')}</p>}
               </div>
-              <div className="flex gap-3"><Button look="quiet" onClick={() => setHours(s.id)}>{t('staff.schedule')}</Button><Button look="plain" onClick={() => setEdit(s)}>{t('common.edit')}</Button></div>
+              <div className="flex gap-3"><Button look="quiet" onClick={() => setHours(s.id)}>{t('staff.schedule')}</Button><Button look="quiet" onClick={() => setEdit(s)}>{t('common.edit')}</Button></div>
             </li>
           ))}
         </ul>
@@ -171,7 +174,7 @@ function HoursDialog({ staff: s, onClose, reload }: { staff: Staff; onClose: () 
     <Dialog title={s.name} onClose={onClose} wide>
       <div className="grid gap-7">
         <section><h3 className="mb-2 text-lg font-semibold">{t('staff.shifts')}</h3><ScheduleEditor value={shifts} onChange={setShifts} emptyText={t('staff.dayOff')} template={{ startMin: 660, endMin: 1200 }} /></section>
-        <section><h3 className="mb-2 text-lg font-semibold">{t('staff.breaks')}</h3><ScheduleEditor value={breaks} onChange={setBreaks} emptyText={t('staff.noBreaks')} template={{ startMin: 840, endMin: 870 }} /></section>
+        <More label={t('staff.breaks')} open={s.breaks.length > 0}><ScheduleEditor value={breaks} onChange={setBreaks} emptyText={t('staff.noBreaks')} template={{ startMin: 840, endMin: 870 }} /></More>
         <div className="grid gap-3"><Problem error={save.error} />{saved && <Notice tone="ok">{t('common.saved')}</Notice>}<Button busy={save.busy} onClick={() => save.run()}>{t('common.save')}</Button></div>
         <section className="border-t border-rule pt-6">
           <h3 className="mb-2 text-lg font-semibold">{t('staff.leave')}</h3>
@@ -188,19 +191,44 @@ function HoursDialog({ staff: s, onClose, reload }: { staff: Staff; onClose: () 
 
 // ---------- Settings ----------
 
+const SECTIONS = { hours: ['set.hours', OpeningHours, 'settings.write'], booking: ['set.booking', BookingSettings, 'settings.write'], payments: ['set.pay', MoneySettings, 'settings.write'], team: ['set.team', Team, 'members.manage'] } as const;
+
 export function SettingsPage() {
   const { t } = useI18n();
   const { can } = useWorkspace();
+  const { section } = useParams<{ section: string }>();
+  const [title, Section, permission] = SECTIONS[section as keyof typeof SECTIONS] ?? SECTIONS.booking;
+  return <><BackToSalon /><PageHead title={t(title)} /><div className="max-w-3xl">{can(permission) && <Section />}</div></>;
+}
+
+/** Everything that is set up once and rarely changed. */
+export function SalonPage() {
+  const { t } = useI18n();
+  const { business, permissions, can } = useWorkspace();
+  const [copied, setCopied] = useState(false);
+  const x = useExport();
+  const link = `/b/${business.slug}`;
   return (
     <>
-      <PageHead title={t('nav.settings')} />
-      <div className="grid max-w-3xl gap-12"><BookingSettings /><MoneySettings /><OpeningHours />{can('members.manage') && <Team />}{can('data.export') && <DataExport />}</div>
+      <PageHead title={business.name} />
+      <section className="glass mb-8 flex max-w-3xl flex-wrap items-center justify-between gap-4 rounded-[1.75rem] px-6 py-5">
+        <div className="min-w-0"><h2 className="text-lg">{t('overview.link')}</h2><p className="text-soft">{t('salon.linkHint')}</p><Link href={link} className="break-all font-semibold text-indigo underline"><Ltr>{link}</Ltr></Link></div>
+        <Button onClick={async () => { await navigator.clipboard.writeText(location.origin + link); setCopied(true); }}>{t(copied ? 'overview.copied' : 'overview.copy')}</Button>
+      </section>
+      <ul className="pane max-w-3xl divide-y divide-rule">
+        {allowed(SALON, permissions).map((n) => <li key={n.path}><Link href={`/app/${business.id}${n.path}`} className="flex min-h-15 items-center gap-4 px-5 py-3 hover:bg-white/70"><span className="text-indigo"><Icon name={n.icon} /></span><span className="flex-1 text-lg font-medium">{t(n.label)}</span><span className="text-indigo"><Chevron /></span></Link></li>)}
+        {can('data.export') && <li><button type="button" disabled={x.busy} onClick={() => x.run()} className="flex min-h-15 w-full items-center gap-4 px-5 py-3 text-start hover:bg-white/70"><span className="text-indigo"><Icon name="download" /></span><span className="flex-1 text-lg font-medium">{t('trial.export')}</span></button></li>}
+      </ul>
+      <Problem error={x.error} />
     </>
   );
 }
 
 function BookingSettings() {
-  const { t } = useI18n();
+  const { t, duration } = useI18n();
+  // Always offer the saved value, even one from before these choices existed.
+  const pick = (list: number[], now: number) => [...new Set([...list, now])].sort((x, y) => x - y);
+  const span = (min: number) => (min % 1440 ? duration(min) : t(min === 1440 ? 'dur.day' : 'dur.days', { n: min / 1440 }));
   const { base, business: b } = useWorkspace();
   const qc = useQueryClient();
   const [saved, setSaved] = useState(false);
@@ -213,15 +241,19 @@ function BookingSettings() {
   });
   return (
     <section>
-      <h2 className="mb-4 text-xl">{t('set.booking')}</h2>
       <form onSubmit={(e) => a.run(values(e))} className="grid gap-4 sm:grid-cols-2 sm:items-end">
         <Input label={t('setup.business.name')} name="name" defaultValue={b.name} maxLength={120} />
         <Select label={t('setup.business.language')} name="locale" defaultValue={b.locale}><option value="en">English</option><option value="ur">اردو</option></Select>
-        <Select label={t('set.step')} name="step" defaultValue={b.slotStepMin}>{[5, 10, 15, 20, 30, 60].map((n) => <option key={n}>{n}</option>)}</Select>
-        <Input label={t('set.lead')} name="lead" type="number" min={0} max={10080} defaultValue={b.minLeadMin} />
-        <Input label={t('set.advance')} name="advance" type="number" min={1} max={365} defaultValue={b.maxAdvanceDays} />
-        <Input label={t('set.cancel')} name="cancel" type="number" min={0} max={10080} defaultValue={b.cancelWindowMin} />
-        <div className="grid gap-3 sm:col-span-2"><Check name="autoConfirm" defaultChecked={b.autoConfirm} label={t('set.autoConfirm')} /><Problem error={a.error} />{saved && <Notice tone="ok">{t('common.saved')}</Notice>}<Button type="submit" busy={a.busy} className="justify-self-start">{t('common.save')}</Button></div>
+        <div className="sm:col-span-2"><Check name="autoConfirm" defaultChecked={b.autoConfirm} label={t('set.autoConfirm')} /></div>
+        <More className="sm:col-span-2" label={t('set.rules')}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Select label={t('set.lead')} name="lead" defaultValue={b.minLeadMin}>{pick([0, 30, 60, 120, 240, 1440, 2880], b.minLeadMin).map((n) => <option key={n} value={n}>{n ? span(n) : t('set.noNotice')}</option>)}</Select>
+            <Select label={t('set.advance')} name="advance" defaultValue={b.maxAdvanceDays}>{pick([7, 14, 30, 60, 90, 180, 365], b.maxAdvanceDays).map((n) => <option key={n} value={n}>{t('dur.days', { n })}</option>)}</Select>
+            <Select label={t('set.cancel')} name="cancel" defaultValue={b.cancelWindowMin}>{pick([0, 60, 120, 240, 720, 1440, 2880], b.cancelWindowMin).map((n) => <option key={n} value={n}>{n ? t('set.before', { time: span(n) }) : t('set.untilStart')}</option>)}</Select>
+            <Select label={t('set.step')} name="step" defaultValue={b.slotStepMin}>{[5, 10, 15, 20, 30, 60].map((n) => <option key={n} value={n}>{duration(n)}</option>)}</Select>
+          </div>
+        </More>
+        <div className="grid gap-3 sm:col-span-2"><Problem error={a.error} />{saved && <Notice tone="ok">{t('common.saved')}</Notice>}<Button type="submit" busy={a.busy} className="justify-self-start">{t('common.save')}</Button></div>
       </form>
     </section>
   );
@@ -240,7 +272,6 @@ function MoneySettings() {
   });
   return (
     <section>
-      <h2 className="mb-4 text-xl">{t('nav.payments')}</h2>
       <form onSubmit={(e) => a.run(values(e))} className="grid gap-4">
         <fieldset><legend className="font-medium">{t('set.methods')}</legend><div className="grid sm:grid-cols-3">{PAYMENT_METHODS.map((m) => <Check key={m} name={m} defaultChecked={b.paymentMethods.includes(m)} label={t(`method.${m}`)} />)}</div></fieldset>
         <Select label={t('set.basis')} name="basis" defaultValue={b.commissionBasis}><option value="BEFORE_DISCOUNT">{t('set.basis.before')}</option><option value="AFTER_DISCOUNT">{t('set.basis.after')}</option></Select>
@@ -265,7 +296,6 @@ function OpeningHours() {
   if (!q.data) return q.error ? <Problem error={q.error} /> : <Loading />;
   return (
     <section>
-      <h2 className="mb-4 text-xl">{t('set.hours')}</h2>
       <ScheduleEditor value={draft ?? plain(q.data.hours)} onChange={setDraft} emptyText={t('common.closed')} template={{ startMin: 660, endMin: 1200 }} />
       <div className="mt-3 grid gap-3"><Problem error={save.error} /><Button className="justify-self-start" disabled={!draft} busy={save.busy} onClick={() => save.run()}>{t('common.save')}</Button></div>
       <h3 className="mb-2 mt-8 text-lg font-semibold">{t('set.holidays')}</h3>
@@ -290,10 +320,11 @@ function Team() {
   const [role, setRole] = useState<Role>('RECEPTIONIST');
   const [sent, setSent] = useState(false);
   const [changing, setChanging] = useState<string | null>(null);
-  const invite = useAction(async (f: FormData, form: HTMLFormElement) => {
+  const [inviting, setInviting] = useState(false);
+  const invite = useAction(async (f: FormData) => {
     setSent(false);
     await api(`${base}/invitations`, { body: { email: str(f, 'email'), role, permissions: f.getAll('perm') as Permission[], staffId: role === 'STAFF' ? str(f, 'staffId') : null } });
-    form.reset();
+    setInviting(false);
     setSent(true);
     await qc.invalidateQueries({ queryKey: key });
   });
@@ -301,7 +332,6 @@ function Team() {
   if (!q.data) return q.error ? <Problem error={q.error} /> : <Loading />;
   return (
     <section>
-      <h2 className="mb-4 text-xl">{t('set.team')}</h2>
       <ul className="divide-y divide-rule pane">
         {q.data.members.map((m) => (
           <li key={m.id} className="px-4 py-3">
@@ -315,20 +345,15 @@ function Team() {
         {q.data.invitations.map((i) => <li key={i.id} className="flex flex-wrap justify-between gap-2 px-4 py-3 text-soft"><Ltr>{i.email}</Ltr><span>{t(`role.${i.role}`)}, {t('set.pending')}</span></li>)}
       </ul>
       <Problem error={change.error} />
-      <form onSubmit={(e) => invite.run(values(e), e.currentTarget)} className="mt-6 grid gap-4 sm:grid-cols-2">
-        <h3 className="text-lg font-semibold sm:col-span-2">{t('set.invite')}</h3>
+      {sent && <div className="mt-4"><Notice tone="ok">{t('set.invited')}</Notice></div>}
+      <Button className="mt-5" onClick={() => setInviting(true)}>{t('set.invite')}</Button>
+      {inviting && <Dialog title={t('set.invite')} onClose={() => { setInviting(false); invite.clear(); }}><form onSubmit={(e) => invite.run(values(e))} className="grid gap-4 sm:grid-cols-2">
         <Input label={t('auth.email')} name="email" type="email" />
         <Select label={t('set.role')} value={role} onChange={(e) => setRole(e.target.value as Role)}>{(['RECEPTIONIST', 'STAFF', 'MANAGER'] as const).map((r) => <option key={r} value={r}>{t(`role.${r}`)}</option>)}</Select>
         {role === 'STAFF' && <Select label={t('set.staffProfile')} name="staffId" required>{staff.data?.filter((s) => s.active && !s.membershipId).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>}
         {role === 'MANAGER' && <fieldset className="sm:col-span-2"><legend className="font-medium">{t('set.permissions')}</legend><div className="grid sm:grid-cols-2">{MANAGER_GRANTABLE.map((p) => <Check key={p} name="perm" value={p} defaultChecked label={t(`perm.${p}` as Key)} />)}</div></fieldset>}
-        <div className="grid gap-3 sm:col-span-2"><Problem error={invite.error} />{sent && <Notice tone="ok">{t('set.invited')}</Notice>}<Button type="submit" look="quiet" busy={invite.busy} className="justify-self-start">{t('set.invite')}</Button></div>
-      </form>
+        <div className="grid gap-3 sm:col-span-2"><Problem error={invite.error} /><Button type="submit" busy={invite.busy}>{t('set.send')}</Button></div>
+      </form></Dialog>}
     </section>
   );
-}
-
-function DataExport() {
-  const { t } = useI18n();
-  const x = useExport();
-  return <section><h2 className="text-xl">{t('set.data')}</h2><p className="mb-4 text-soft">{t('set.dataBody')}</p><Problem error={x.error} /><Button look="quiet" busy={x.busy} onClick={() => x.run()}>{t('trial.export')}</Button></section>;
 }

@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { canReschedule, canTransition, type AppointmentStatus, type ChosenService } from '@salon/contracts';
 import { Prisma, type ActorKind, type Appointment, type AppointmentService, type AppointmentSource, type Business } from '@salon/database';
 import { Db, type Tx } from '../common/db';
-import { AppError, isOverlap, notFound } from '../common/errors';
+import { AppError, isBusy, isOverlap, notFound } from '../common/errors';
 import { Clock, sha256 } from '../common/support';
 import { PaymentsService } from '../payments/payments.service';
 import type { Part, Placed } from '../scheduling/availability';
@@ -101,7 +101,7 @@ export class AppointmentsService {
           return appt;
         });
       } catch (e) {
-        if ((!isOverlap(e) && !isUnique(e)) || attempt === ATTEMPTS) throw e;
+        if ((!isOverlap(e) && !isUnique(e) && !isBusy(e)) || attempt === ATTEMPTS) throw e;
       }
     }
   }
