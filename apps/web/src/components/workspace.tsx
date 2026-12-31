@@ -75,7 +75,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             <div className="flex lg:hidden"><LanguageSwitch signedIn /><Button look="plain" onClick={signOut}>{t('auth.logout')}</Button></div>
           </div>
           {!blocked && (
-            <nav aria-label={t('nav.menu')} className="mt-3 flex gap-1 overflow-x-auto px-3 pb-2 lg:mt-7 lg:flex-col">
+            <nav aria-label={t('nav.menu')} className="mt-3 flex gap-1 overflow-x-auto px-3 pb-2 [scrollbar-width:none] lg:mt-7 lg:flex-col">
               {items.map((n) => {
                 const href = root + n.path;
                 const on = n.path === '' ? path === root : path.startsWith(href);

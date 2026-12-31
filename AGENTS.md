@@ -8,6 +8,7 @@ Read `docs/SPEC.md` for requirements and `docs/STATUS.md` for what exists. Do no
 - Foreign keys between tenant tables include `business_id`.
 - A new tenant table: enable RLS, add the `tenant` policy and grants in the migration, as in `20261231000100`.
 - `@Can` is required on workspace routes. `@During` defaults to `operate`; use `always` only for status, billing, support and export.
+- Hosted databases may offer their own web access (Neon Data API, Supabase). It stays closed: every table has RLS and no grants to those roles.
 
 ## Booking
 - `scheduling/availability.ts` is pure. Keep the clock and database out of it.

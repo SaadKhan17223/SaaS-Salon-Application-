@@ -136,6 +136,27 @@ describe('tenant isolation', () => {
     await expect(h.db.tenant(a.id, (tx) => tx.user.findMany({ select: { passwordHash: true } }))).rejects.toThrow(/denied/);
     await expect(h.db.tenant(a.id, (tx) => tx.session.findMany())).rejects.toThrow(/denied/);
   });
+  it('gives web-facing database roles nothing, even if someone grants them access', async () => {
+    const s = await h.salon();
+    await h.db.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe('CREATE ROLE web_test NOLOGIN');
+      await tx.$executeRawUnsafe('GRANT web_test TO CURRENT_USER');
+      await tx.$executeRawUnsafe('GRANT USAGE ON SCHEMA public TO web_test');
+      await tx.$executeRawUnsafe('GRANT SELECT ON ALL TABLES IN SCHEMA public TO web_test');
+      await tx.$executeRawUnsafe('SET LOCAL ROLE web_test');
+      for (const t of ['users', 'sessions', 'user_tokens', 'businesses', 'customers', 'trials', 'staff_profiles']) {
+        expect(await tx.$queryRawUnsafe(`SELECT 1 FROM ${t}`), t).toEqual([]);
+      }
+      throw new Error('undo');
+    }).catch((e: Error) => { if (e.message !== 'undo') throw e; });
+    expect(await h.db.business.count({ where: { id: s.id } })).toBe(1);
+  });
+  it('shows a salon only the accounts of its own members', async () => {
+    const [a, b] = [await h.salon(), await h.salon()];
+    const emails = await h.db.tenant(a.id, (tx) => tx.user.findMany({ select: { email: true } }));
+    expect(emails).toEqual([{ email: a.email }]);
+    expect(emails).not.toContainEqual({ email: b.email });
+  });
   it('covers every tenant-owned table', async () => {
     const open = await h.db.$queryRaw<{ t: string }[]>`
       SELECT c.table_name::text AS t FROM information_schema.columns c
