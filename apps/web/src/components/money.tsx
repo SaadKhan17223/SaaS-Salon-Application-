@@ -87,7 +87,7 @@ export function Checkout({ a, onBack, onDone }: { a: Appointment; onBack: () => 
       </More>
       <Problem error={go.error} />
       <div className="grid gap-2">
-        <Button type="submit" className="text-lg" busy={go.busy}>{balance > 0 ? t('pay.got', { amount: money(pays ?? 0, c) }) : t(finishing ? 'visit.finish' : 'common.save')}</Button>
+        <Button type="submit" look="gold" className="min-h-14 text-xl" busy={go.busy}>{balance > 0 ? t('pay.got', { amount: money(pays ?? 0, c) }) : t(finishing ? 'visit.finish' : 'common.save')}</Button>
         {finishing && balance > 0 ? <Button look="plain" busy={go.busy} onClick={() => go.run(false)}>{t('pay.later')}</Button> : <Button look="plain" onClick={onBack}>{t('common.back')}</Button>}
       </div>
     </form>

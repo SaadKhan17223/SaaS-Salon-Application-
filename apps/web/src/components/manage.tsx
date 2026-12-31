@@ -11,7 +11,7 @@ import { useI18n } from '@/lib/i18n';
 import type { Catalog, Service, Staff } from '@/lib/types';
 import { Attendance } from './commission';
 import { ScheduleEditor } from './schedule-editor';
-import { Button, Check, Chevron, Dialog, Input, Loading, Ltr, More, Notice, Problem, Select, str, useAction, values } from './ui';
+import { Avatar, Button, Check, Chevron, Dialog, Input, Loading, Ltr, More, Notice, Problem, Select, str, useAction, values } from './ui';
 import { allowed, BackToSalon, PageHead, SALON, useExport, useWorkspace } from './workspace';
 import { Icon } from './icons';
 
@@ -116,7 +116,8 @@ export function StaffPage() {
         <ul className="divide-y divide-rule pane">
           {staff.data.map((s) => (
             <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-              <div className="min-w-0 flex-1 basis-60">
+              <Avatar name={s.name} />
+              <div className="min-w-0 flex-1 basis-40">
                 <p className="flex flex-wrap gap-x-3"><bdi className="font-medium">{s.name}</bdi>{s.title && <bdi className="text-soft">{s.title}</bdi>}</p>
                 <p className="truncate text-soft" dir="auto">{s.serviceIds.map((x) => names.get(x)).join(', ')}</p>
                 {(!s.active || s.membershipId) && <p className="text-sm text-soft">{t(s.active ? 'staff.hasLogin' : 'staff.inactive')}</p>}

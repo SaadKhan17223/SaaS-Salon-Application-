@@ -11,6 +11,7 @@ export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Bool
 const base = 'inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 py-1.5 font-semibold transition-[background-color,box-shadow,transform] duration-150 active:scale-[0.97] disabled:opacity-55';
 const looks = {
   primary: 'bg-brand text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.28),0_10px_22px_-10px_rgb(var(--shade)/0.75)] hover:bg-brand-deep',
+  gold: 'bg-marigold text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.55),0_12px_24px_-12px_rgb(var(--shade)/0.7)] hover:bg-marigold-deep',
   quiet: 'border border-white bg-white/65 shadow-[inset_0_0_0_1px_rgb(var(--line)/0.12),0_6px_16px_-10px_rgb(var(--shade)/0.5)] hover:bg-white',
   plain: 'text-brand underline-offset-4 hover:underline px-1',
   danger: 'border border-brick/45 bg-white/65 text-brick hover:bg-brick-tint',
@@ -186,6 +187,26 @@ export function Dialog({ title, onClose, children, wide }: { title: string; onCl
   );
 }
 
+/** A person's first letter on a colour of their own, so a list can be scanned without reading. */
+const faces = ['bg-brand-tint text-brand-deep', 'bg-gold-tint text-gold', 'bg-blush text-brick', 'bg-leaf-tint text-leaf'];
+export function Avatar({ name, className }: { name: string; className?: string }) {
+  const n = [...name].reduce((a, c) => a + c.codePointAt(0)!, 0);
+  return <span aria-hidden className={cx('grid size-12 shrink-0 place-items-center rounded-2xl text-xl font-semibold', faces[n % faces.length], className)}>{[...name.trim()][0]?.toUpperCase()}</span>;
+}
+
+/** The sign and awning at the top of every public page. */
+export function Shopfront({ children, bar }: { children?: ReactNode; bar: ReactNode }) {
+  return (
+    <>
+      <div className="sign">
+        <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-3 px-5 [&_a]:text-white [&_button]:text-white max-sm:[&_nav_a]:px-2.5 max-sm:[&_nav_button]:px-2.5">{bar}</div>
+        {children}
+      </div>
+      <div aria-hidden className="awning" />
+    </>
+  );
+}
+
 export function LanguageSwitch({ signedIn = false }: { signedIn?: boolean }) {
   const { t, locale, setLocale } = useI18n();
   const next = locale === 'en' ? 'ur' : 'en';
@@ -202,12 +223,9 @@ export function Chevron({ back }: { back?: boolean }) {
 /** Narrow page used by sign-in and other single-task screens. */
 export function Focused({ title, lead, children, signedIn }: { title: string; lead?: ReactNode; children: ReactNode; signedIn?: boolean }) {
   return (
-    <div className="mx-auto flex min-h-dvh max-w-xl flex-col px-4 py-5 sm:px-5">
-      <header className="flex items-center justify-between">
-        <Link href="/" className="font-semibold">{BRAND}</Link>
-        <LanguageSwitch signedIn={signedIn} />
-      </header>
-      <main id="main" className="my-auto py-8">
+    <div className="flex min-h-dvh flex-col">
+      <Shopfront bar={<><Link href="/" className="text-lg font-semibold">{BRAND}</Link><LanguageSwitch signedIn={signedIn} /></>} />
+      <main id="main" className="mx-auto my-auto w-full max-w-xl px-4 pb-10 pt-14 sm:px-5">
         <div className="glass rounded-[2rem] p-6 sm:p-9">
           <h1 className="text-3xl sm:text-4xl">{title}</h1>
           {lead && <p className="mt-2 text-soft">{lead}</p>}

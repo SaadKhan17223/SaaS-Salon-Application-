@@ -10,7 +10,7 @@ import { useI18n } from '@/lib/i18n';
 import type { Slot } from '@/lib/types';
 import { useFragment } from './account';
 import { DayPicker, localDate, TimeGrid } from './appointments';
-import { Button, Check, cx, Input, LanguageSwitch, LinkButton, Loading, Ltr, More, Names, Notice, Problem, Status, str, useAction, values } from './ui';
+import { Button, Check, cx, Input, LanguageSwitch, LinkButton, Loading, Ltr, More, Names, Notice, Problem, Shopfront, Status, str, useAction, values } from './ui';
 
 interface Salon {
   name: string; locale: Locale; timezone: string; phone: string; maxAdvanceDays: number; cancelWindowMin: number; autoConfirm: boolean;
@@ -21,10 +21,12 @@ interface Salon {
 
 function Page({ title, sub, children }: { title: ReactNode; sub?: ReactNode; children: ReactNode }) {
   return (
-    <div className="mx-auto max-w-2xl px-5 pb-20 pt-5">
-      <header className="flex items-start justify-between gap-4"><div><h1 className="text-4xl" dir="auto">{title}</h1>{sub && <p className="mt-1 text-soft" dir="auto">{sub}</p>}</div><LanguageSwitch /></header>
-      <main id="main" className="pt-7">{children}</main>
-    </div>
+    <>
+      <Shopfront bar={<><span className="min-w-0" /><LanguageSwitch /></>}>
+        <header className="mx-auto max-w-2xl px-5 pb-7 text-center"><h1 className="!text-center text-4xl sm:text-5xl" dir="auto">{title}</h1>{sub && <p className="mt-2 !text-center text-white/80" dir="auto">{sub}</p>}</header>
+      </Shopfront>
+      <main id="main" className="mx-auto max-w-2xl px-5 pb-20 pt-12">{children}</main>
+    </>
   );
 }
 

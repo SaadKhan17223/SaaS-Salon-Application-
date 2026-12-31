@@ -26,7 +26,7 @@ export function Bell({ withLabel }: { withLabel?: boolean }) {
   };
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-label={unread ? t('note.unread', { n: unread }) : t('note.title')} className={cx('relative flex min-h-11 items-center gap-3 rounded-2xl px-3 transition-colors hover:bg-white/80', withLabel && 'w-full')}>
+      <button type="button" onClick={() => setOpen(true)} aria-label={unread ? t('note.unread', { n: unread }) : t('note.title')} className={cx('relative flex min-h-11 items-center gap-3 rounded-2xl px-3 transition-colors hover:bg-white/12', withLabel && 'w-full')}>
         <span className="relative"><Icon name="bell" />{unread > 0 && <span className="absolute -end-1.5 -top-1.5 grid min-w-4.5 place-items-center rounded-full bg-brick px-1 text-[0.68rem] font-semibold leading-[1.125rem] text-white"><Ltr>{unread > 9 ? '9+' : unread}</Ltr></span>}</span>
         {withLabel && t('note.title')}
       </button>

@@ -18,7 +18,14 @@ const noSidewaysScroll = (page: Page) =>
 
 test('owner opens a salon, a customer books, reception completes it', async ({ page, browser }) => {
   await page.goto('/');
-  await page.getByRole('main').getByRole('link', { name: 'Start 7 free days' }).first().click();
+  // The phone on the homepage really works.
+  const phoneDemo = page.getByRole('group', { name: 'A working example of the Today screen' });
+  await phoneDemo.getByRole('button', { name: 'Start' }).click();
+  await phoneDemo.getByRole('button', { name: 'Finish' }).click();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/try-it.png`, fullPage: true });
+  await phoneDemo.getByRole('button', { name: /^Received/ }).click();
+  await expect(phoneDemo).toContainText('8,000');
+  await page.getByRole('link', { name: 'Start 7 free days' }).first().click();
   await page.getByLabel('Your name').fill('Nadia Hussain');
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill('correct horse battery');

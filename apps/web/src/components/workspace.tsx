@@ -84,18 +84,18 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={{ ...ws, live }}>
       <div className="lg:grid lg:grid-cols-[15rem_1fr]" data-live={live}>
-        <header className="flex items-center justify-between gap-3 px-5 pt-5 lg:hidden">
+        <header className="sign flex items-center justify-between gap-3 rounded-b-[1.75rem] px-5 py-2.5 lg:hidden">
           <p className="truncate text-lg font-semibold"><bdi>{ws.business.name}</bdi></p>
           <span className="flex items-center gap-1">{!blocked && <Bell />}<Account name={me.data?.user.name ?? ''} role={t(`role.${ws.role}`)} signOut={signOut} /></span>
         </header>
         <aside className="hidden p-4 pe-0 lg:block">
-          <div className="glass sticky top-4 flex h-[calc(100dvh-2rem)] flex-col overflow-y-auto rounded-[1.75rem] p-3 [scrollbar-width:none]">
-            <div className="px-3 pb-5 pt-3"><p className="truncate text-lg font-semibold"><bdi>{ws.business.name}</bdi></p><p className="truncate text-sm text-soft">{BRAND}</p></div>
+          <div className="sign sticky top-4 flex h-[calc(100dvh-2rem)] flex-col overflow-y-auto rounded-[1.75rem] p-3 [scrollbar-width:none]">
+            <div className="px-3 pb-5 pt-3"><p className="truncate text-lg font-semibold"><bdi>{ws.business.name}</bdi></p><p className="truncate text-sm text-white/70">{BRAND}</p></div>
             {!blocked && (
               <nav aria-label={t('nav.menu')} className="grid gap-0.5">
                 <Bell withLabel />
                 {items.map((n) => (
-                  <Link key={n.label} href={root + n.path} aria-current={isOn(n) ? 'page' : undefined} className={cx('flex min-h-11 items-center gap-3 rounded-2xl px-3 transition-colors', isOn(n) ? 'bg-brand font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.25),0_10px_20px_-12px_rgb(var(--shade)/0.9)]' : 'hover:bg-white/80')}>
+                  <Link key={n.label} href={root + n.path} aria-current={isOn(n) ? 'page' : undefined} className={cx('flex min-h-11 items-center gap-3 rounded-2xl px-3 transition-colors', isOn(n) ? 'bg-white font-semibold text-brand-deep' : 'text-white/90 hover:bg-white/12')}>
                     <Icon name={n.icon} />{t(n.label)}
                   </Link>
                 ))}
@@ -103,8 +103,8 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             )}
             <div className="mt-auto px-3 pt-5">
               <p className="truncate font-medium"><bdi>{me.data?.user.name}</bdi></p>
-              <p className="text-sm text-soft">{t(`role.${ws.role}`)}</p>
-              <div className="-ms-1 mt-1 flex flex-wrap gap-x-3"><LanguageSwitch signedIn /><Button look="plain" onClick={signOut}>{t('auth.logout')}</Button></div>
+              <p className="text-sm text-white/70">{t(`role.${ws.role}`)}</p>
+              <div className="-ms-1 mt-1 flex [&_button]:text-white flex-wrap gap-x-3"><LanguageSwitch signedIn /><Button look="plain" onClick={signOut}>{t('auth.logout')}</Button></div>
             </div>
           </div>
         </aside>
@@ -129,7 +129,7 @@ function TabBar({ items, root, isOn }: { items: NavItem[]; root: string; isOn: (
   if (!items.length) return null;
   return (
     <nav aria-label={t('nav.menu')} className="glass fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-md rounded-[1.75rem] p-1.5 lg:hidden">
-      {items.map((n) => <Link key={n.label} href={root + n.path} aria-current={isOn(n) ? 'page' : undefined} className={cx('flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[1.4rem] text-[0.75rem] font-medium tracking-tight transition-colors', isOn(n) && 'bg-brand text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.25)]')}><Icon name={n.icon} /><span className="max-w-full truncate">{t(n.label)}</span></Link>)}
+      {items.map((n) => <Link key={n.label} href={root + n.path} aria-current={isOn(n) ? 'page' : undefined} className={cx('flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[1.4rem] text-[0.7rem] font-medium sm:text-[0.75rem] tracking-tight transition-colors', isOn(n) && 'bg-brand text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.25)]')}><Icon name={n.icon} /><span className="max-w-full truncate">{t(n.label)}</span></Link>)}
     </nav>
   );
 }
@@ -139,7 +139,7 @@ function Account({ name, role, signOut }: { name: string; role: string; signOut:
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" aria-haspopup="dialog" aria-label={t('nav.account')} onClick={() => setOpen(true)} className="grid size-11 place-items-center"><span aria-hidden className="grid size-9 place-items-center rounded-full bg-brand font-semibold text-white">{name.trim().charAt(0).toUpperCase()}</span></button>
+      <button type="button" aria-haspopup="dialog" aria-label={t('nav.account')} onClick={() => setOpen(true)} className="grid size-11 place-items-center"><span aria-hidden className="grid size-9 place-items-center rounded-full bg-marigold font-semibold text-ink">{name.trim().charAt(0).toUpperCase()}</span></button>
       {open && <Dialog title={name} onClose={() => setOpen(false)}><p className="-mt-4 mb-6 text-soft">{role}</p><div className="flex flex-wrap items-center gap-4"><Button look="quiet" onClick={signOut}>{t('auth.logout')}</Button><LanguageSwitch signedIn /></div></Dialog>}
     </>
   );

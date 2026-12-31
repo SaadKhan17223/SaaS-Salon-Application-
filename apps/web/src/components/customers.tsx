@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import type { Appointment, Customer } from '@/lib/types';
 import { AppointmentDialog, CustomerForm } from './appointments';
-import { Button, Check, Chevron, Dialog, Loading, Ltr, More, Names, Problem, Status, str, useAction, values } from './ui';
+import { Avatar, Button, Check, Chevron, Dialog, Loading, Ltr, More, Names, Problem, Status, str, useAction, values } from './ui';
 import { PageHead, useWorkspace } from './workspace';
 
 export function CustomersPage() {
@@ -28,7 +28,7 @@ export function CustomersPage() {
       {!q.data ? !q.error && <Loading /> : !q.data.items.length ? <p className="text-soft">{t(search ? 'cust.none' : 'cust.empty')}</p> : (
         <ul className="divide-y divide-rule pane">
           {q.data.items.map((c) => (
-            <li key={c.id}><Link href={`/app/${business.id}/customers/${c.id}`} className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 px-4 py-2 hover:bg-white/70"><bdi className="font-medium">{c.name}</bdi><span className="text-soft">{c.phone && <Ltr>{c.phone}</Ltr>}</span></Link></li>
+            <li key={c.id}><Link href={`/app/${business.id}/customers/${c.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-white/70"><Avatar name={c.name} /><span className="min-w-0 flex-1"><bdi className="block truncate text-lg font-medium leading-snug">{c.name}</bdi>{c.phone && <span className="text-soft"><Ltr>{c.phone}</Ltr></span>}</span><span className="text-brand"><Chevron /></span></Link></li>
           ))}
         </ul>
       )}

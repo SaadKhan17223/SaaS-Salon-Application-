@@ -48,7 +48,8 @@ Read `docs/SPEC.md` for requirements and `docs/STATUS.md` for what exists. Do no
 - Each screen has one main button, and each row at most one: the next step for that person. Rare choices go in `<More>` or the details window. Forms open when asked for.
 - Never leave a disabled button unexplained. Its label says what is missing.
 - `NewVisit` is the only way to add a visit and `Checkout` the only way to take money.
-- Direction: the salon mirror. Frosted panels in soft, nearly neutral daylight, with deep petrol as the one strong colour, few lines, large quiet type. Every colour is set at the top of `apps/web/src/app/globals.css`; never write a colour value anywhere else.
+- Direction: the shopfront. A painted petrol sign, a striped marigold awning, and frosted glass in the window below. `Shopfront` puts it on every public page; inside the app the same petrol is the sidebar and the phone header. Every colour is set in `apps/web/src/app/globals.css`; never write a colour value anywhere else.
+- Marigold is for money and for finishing a visit, and for the main button on petrol. People get an `Avatar`.
 - `.glass` (real blur) is for the few surfaces that float: menus, dialogs, the bottom bar, one hero panel. Lists and tables use `.pane`, which stays fast on inexpensive phones.
 - Never put a `position: fixed` element inside `.glass`; the blur traps it.
 - Gold means work in progress. Solid brand colour means the current page or the main action.

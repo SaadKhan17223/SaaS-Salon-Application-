@@ -8,7 +8,7 @@ import type { Appointment, Staff } from '@/lib/types';
 import { AppointmentDialog, localDate, NewVisit, useVisitStatus } from './appointments';
 import { Attendance } from './commission';
 import type { QueueStatus } from './queue';
-import { Button, Chips, cx, Dialog, Input, Loading, Ltr, More, Names, Problem, Select, useAction } from './ui';
+import { Avatar, Button, Chips, cx, Dialog, Input, Loading, Ltr, More, Names, Problem, Select, useAction } from './ui';
 import { PageHead, useWorkspace } from './workspace';
 
 interface Entry {
@@ -58,14 +58,14 @@ export function TodayPage() {
 
   const next = (a: Appointment) => {
     const mine = front || a.services.at(-1)?.staff.id === staffId;
-    if (a.status === 'IN_PROGRESS') return mine && <Button busy={busy === a.id} onClick={() => (can('payments.write') ? setOpen({ id: a.id, pay: true }) : act.run(a.id, () => setStatus(a, 'COMPLETED')))}>{t('visit.finish')}</Button>;
+    if (a.status === 'IN_PROGRESS') return mine && <Button look="gold" busy={busy === a.id} onClick={() => (can('payments.write') ? setOpen({ id: a.id, pay: true }) : act.run(a.id, () => setStatus(a, 'COMPLETED')))}>{t('visit.finish')}</Button>;
     if (a.status === 'PENDING_CONFIRMATION') return front && <Button look="quiet" busy={busy === a.id} onClick={() => act.run(a.id, () => setStatus(a, 'CONFIRMED'))}>{t('action.CONFIRMED')}</Button>;
     return (front || a.status === 'CHECKED_IN') && <Button look={a.status === 'CHECKED_IN' ? 'primary' : 'quiet'} busy={busy === a.id} onClick={() => act.run(a.id, () => setStatus(a, 'IN_PROGRESS'))}>{t('visit.start')}</Button>;
   };
   const badge = (n: number, tone: string) => <span className={cx('grid size-12 place-items-center rounded-2xl text-xl font-semibold', tone)}><Ltr>{n}</Ltr></span>;
   const visit = (a: Appointment, tone = 'bg-brand-tint text-brand-deep') => {
     const n = numberOf(a.id);
-    return <Row key={a.id} lead={n ? badge(n, tone) : <span className="font-semibold">{time(a.startsAt, zone)}</span>} name={a.customer.name} note={late(a) && <span className="font-medium text-brick">{t('today.late')}</span>} onOpen={() => setOpen({ id: a.id })} action={next(a)}>{what(a)}</Row>;
+    return <Row key={a.id} lead={n ? badge(n, tone) : <Avatar name={a.customer.name} />} name={a.customer.name} note={late(a) && <span className="font-medium text-brick">{t('today.late')}</span>} onOpen={() => setOpen({ id: a.id })} action={next(a)}>{!n && <strong className="me-1.5 font-semibold text-ink">{time(a.startsAt, zone)}</strong>}{what(a)}</Row>;
   };
 
   return (
@@ -74,11 +74,11 @@ export function TodayPage() {
       <p className="-mt-5 mb-2 text-lg">{dateLong(new Date(), zone)}</p>
       {!live && <p role="status" className=" mb-3 text-soft">{t('queue.offline')}</p>}
       {can('appointments.own') && !can('appointments.read') && <Attendance />}
-      <p className="mb-6 flex flex-wrap gap-x-6 gap-y-1 text-lg text-soft">
-        <span><strong className="text-ink">{done.length}</strong> {t('today.done')}</span>
-        <span><strong className="text-ink">{chair.length + arrived.length + line.length + coming.length}</strong> {t('today.left')}</span>
-        {overview.data && (can('payments.write') || can('reports.read')) && <span><strong className="text-ink">{money(overview.data.receivedMinor, business.currency)}</strong> {t('today.received')}</span>}
-      </p>
+      <dl className="mb-8 mt-4 flex gap-2.5 sm:max-w-xl [&_dd]:text-2xl sm:[&_dd]:text-3xl [&_dd]:font-semibold [&_dd]:tracking-tight [&_div]:flex [&_div]:min-w-0 [&_div]:flex-col-reverse [&_div]:justify-end [&_div]:rounded-3xl [&_div]:px-3.5 [&_div]:py-3 sm:[&_div]:px-5">
+        <div className="flex-1 bg-brand-tint text-brand-deep"><dt>{t('today.left')}</dt><dd>{chair.length + arrived.length + line.length + coming.length}</dd></div>
+        <div className="flex-1 bg-sheet"><dt className="text-soft">{t('today.done')}</dt><dd>{done.length}</dd></div>
+        {overview.data && (can('payments.write') || can('reports.read')) && <div className="flex-[1.9] bg-marigold text-ink"><dt>{t('today.received')}</dt><dd className="whitespace-nowrap">{money(overview.data.receivedMinor, business.currency)}</dd></div>}
+      </dl>
       <div className="mb-4 empty:hidden"><Problem error={act.error} /></div>
       {quiet && <div className="glass mb-8 grid max-w-xl justify-items-start gap-4 rounded-[1.75rem] p-7"><p className="text-lg">{t(done.length ? 'today.allDone' : 'today.empty')}</p>{front && <Button onClick={() => setAdding(true)}>{t('visit.new')}</Button>}</div>}
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-8 lg:grid-cols-[repeat(2,minmax(0,1fr))]">
@@ -102,14 +102,14 @@ export function TodayPage() {
           )}
           {owing.length > 0 && (
             <Group title={t('today.owing')}>
-              {owing.map((o) => <Row key={o.id} lead={<span className="text-soft">{date(o.startsAt, zone)}</span>} name={o.customer.name} onOpen={() => setOpen({ id: o.id })} action={<Button look="quiet" onClick={() => setOpen({ id: o.id, pay: true })}>{t('pay.take')}</Button>}><strong className="text-ink">{money(o.balanceMinor, business.currency)}</strong></Row>)}
+              {owing.map((o) => <Row key={o.id} lead={<Avatar name={o.customer.name} />} name={o.customer.name} onOpen={() => setOpen({ id: o.id })} action={<Button look="quiet" onClick={() => setOpen({ id: o.id, pay: true })}>{t('pay.take')}</Button>}><strong className="text-ink">{money(o.balanceMinor, business.currency)}</strong><span className="block">{date(o.startsAt, zone)}</span></Row>)}
             </Group>
           )}
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)] gap-8 empty:hidden">
           {coming.length > 0 && <Group title={t('today.next')}>{coming.map((a) => visit(a))}</Group>}
-          {!coming.length && later.length > 0 && <Group title={t('today.later')}>{later.map((a) => <Row key={a.id} lead={<span><span className="font-semibold">{time(a.startsAt, zone)}</span><span className="block text-sm text-soft">{date(a.startsAt, zone)}</span></span>} name={a.customer.name} onOpen={() => setOpen({ id: a.id })}>{what(a)}</Row>)}</Group>}
-          {done.length > 0 && <More label={t('today.showDone', { n: done.length })}><ul className="pane divide-y divide-rule">{done.map((a) => <Row key={a.id} lead={<span className="text-soft">{time(a.startsAt, zone)}</span>} name={a.customer.name} onOpen={() => setOpen({ id: a.id })}>{what(a)}</Row>)}</ul></More>}
+          {!coming.length && later.length > 0 && <Group title={t('today.later')}>{later.map((a) => <Row key={a.id} lead={<Avatar name={a.customer.name} />} name={a.customer.name} onOpen={() => setOpen({ id: a.id })}><strong className="block font-semibold text-ink">{date(a.startsAt, zone)}, {time(a.startsAt, zone)}</strong>{what(a)}</Row>)}</Group>}
+          {done.length > 0 && <More label={t('today.showDone', { n: done.length })}><ul className="pane divide-y divide-rule">{done.map((a) => <Row key={a.id} lead={<Avatar name={a.customer.name} />} name={a.customer.name} onOpen={() => setOpen({ id: a.id })}>{what(a)}</Row>)}</ul></More>}
         </div>
       </div>
       {open && <AppointmentDialog key={open.id + open.pay} {...open} onClose={() => setOpen(null)} />}
@@ -125,10 +125,10 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 
 /** One person. The whole row opens details; the button does the next thing. */
 function Row({ lead, name, note, children, action, onOpen }: { lead: ReactNode; name: string; note?: ReactNode; children: ReactNode; action?: ReactNode; onOpen?: () => void }) {
-  const body = <><span className="w-19 shrink-0">{lead}</span><span className="min-w-0 flex-1"><bdi className="block truncate text-lg font-medium leading-snug">{name}</bdi><span className="block text-soft">{children}</span>{note && <span className="block">{note}</span>}</span></>;
+  const body = <><span className="shrink-0">{lead}</span><span className="min-w-0 flex-1"><bdi className="block truncate text-lg font-medium leading-snug">{name}</bdi><span className="block text-soft">{children}</span>{note && <span className="block">{note}</span>}</span></>;
   return (
     <li className="flex items-center gap-2 pe-4">
-      {onOpen ? <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-2 py-3 ps-4 text-start hover:bg-white/60">{body}</button> : <div className="flex min-w-0 flex-1 items-center gap-2 py-3 ps-4">{body}</div>}
+      {onOpen ? <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 py-3 ps-4 text-start hover:bg-white/60">{body}</button> : <div className="flex min-w-0 flex-1 items-center gap-3 py-3 ps-4">{body}</div>}
       {action}
     </li>
   );

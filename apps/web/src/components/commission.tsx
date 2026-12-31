@@ -8,7 +8,7 @@ import { useI18n } from '@/lib/i18n';
 import type { Catalog, Staff } from '@/lib/types';
 import { localDate } from './appointments';
 import { useRange } from './money';
-import { Button, Dialog, Input, Loading, Ltr, More, Pills, Problem, Select, str, useAction, values } from './ui';
+import { Avatar, Button, Dialog, Input, Loading, Ltr, More, Pills, Problem, Select, str, useAction, values } from './ui';
 import { MoneyTabs, useWorkspace } from './workspace';
 
 interface Report {
@@ -35,7 +35,7 @@ export function CommissionPage() {
         <>
           <ul className="pane divide-y divide-rule">
             {q.data.staff.map((s) => (
-              <li key={s.id} className="flex items-center justify-between gap-4 px-5 py-3.5"><span><bdi className="text-lg font-medium">{s.name}</bdi><span className="block text-soft">{t('com.count', { n: s.services })}{s.adjustedMinor !== 0 && <>, {t('com.adjusted')} {signed(s.adjustedMinor, q.data.currency)}</>}</span></span><span className="text-2xl font-semibold tracking-tight">{money(s.totalMinor, q.data.currency)}</span></li>
+              <li key={s.id} className="flex items-center gap-3.5 px-5 py-3.5"><Avatar name={s.name} /><span className="min-w-0 flex-1"><bdi className="text-lg font-medium">{s.name}</bdi><span className="block text-soft">{t('com.count', { n: s.services })}{s.adjustedMinor !== 0 && <>, {t('com.adjusted')} {signed(s.adjustedMinor, q.data.currency)}</>}</span></span><span className="text-2xl font-semibold tracking-tight">{money(s.totalMinor, q.data.currency)}</span></li>
             ))}
           </ul>
           <p className="mt-2 text-soft">{t('com.estimate')}</p>

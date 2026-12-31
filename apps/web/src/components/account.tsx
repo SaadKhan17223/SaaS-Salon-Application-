@@ -18,12 +18,12 @@ export function useFragment(): string | null {
 }
 
 /** Only on preview sites: opens the demo salon without an account. */
-export function DemoButton({ look = 'quiet' }: { look?: 'quiet' | 'primary' }) {
+export function DemoButton({ onSign }: { onSign?: boolean }) {
   const { t } = useI18n();
   const router = useRouter();
   const a = useAction(async () => { await api('/demo/session', { body: {} }); router.push('/app'); });
   if (process.env.NEXT_PUBLIC_DEMO_MODE !== '1') return null;
-  return <div className="grid gap-2"><Button look={look} busy={a.busy} onClick={() => a.run()} className="justify-self-start">{t('demo.open')}</Button><p className="text-soft">{t('demo.body')}</p><Problem error={a.error} /></div>;
+  return <div className="grid gap-2"><Button look={onSign ? 'plain' : 'quiet'} busy={a.busy} onClick={() => a.run()} className={onSign ? 'min-h-14 !rounded-full border border-white/45 !px-7 text-lg !text-white hover:bg-white/12 hover:!no-underline' : 'justify-self-start'}>{t('demo.open')}</Button>{!onSign && <p className="text-soft">{t('demo.body')}</p>}<Problem error={a.error} /></div>;
 }
 
 export function LoginForm() {
