@@ -15,6 +15,7 @@ Read `docs/SPEC.md` for requirements and `docs/STATUS.md` for what exists. Do no
 - Weekly rules are local wall-clock minutes; everything stored is UTC. Use the branch time zone, never the server's.
 - An `Appointment` is the visit. Each `AppointmentService` holds one service, its staff member, time and price. Staff time, prices and future commission belong to the service rows.
 - `ACTIVE_STATUSES` must match `is_active_status()` in the database, which decides what `appointments_no_overlap` covers. Change both together.
+- Bookings of one salon take turns (`takeTurn`). Without it a rush for one slot deadlocks for up to a minute.
 - Never remove the constraint or the retry in `AppointmentsService.book`. The availability check alone loses races.
 - Status changes go through `setStatus`, which writes the event.
 

@@ -213,6 +213,22 @@ describe('several services in one appointment', () => {
     expect(all.filter((r) => r.status === 409)).toHaveLength(9);
     expect(await h.db.appointmentService.count({ where: { businessId: s.id } })).toBe(2);
   });
+  it('takes bookings in turn, even when every write lands at the same instant', async () => {
+    const s = await setup();
+    // Hold each insert until the next quarter second, which used to make them all block each other.
+    await h.db.$executeRawUnsafe(`CREATE FUNCTION test_same_instant() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(0.25 - (extract(epoch FROM clock_timestamp())::numeric % 0.25)::float8); RETURN new; END $$`);
+    await h.db.$executeRawUnsafe('CREATE TRIGGER test_same_instant BEFORE INSERT ON appointment_services FOR EACH ROW EXECUTE FUNCTION test_same_instant()');
+    try {
+      const from = Date.now();
+      const all = await Promise.all(Array.from({ length: 12 }, (_, i) => guest(s, { services: [{ serviceId: s.cut }], phone: `0333765${7000 + i}` })));
+      expect(all.filter((r) => r.status === 201)).toHaveLength(1);
+      expect(all.filter((r) => r.status === 409)).toHaveLength(11);
+      expect(Date.now() - from).toBeLessThan(8000);
+    } finally {
+      await h.db.$executeRawUnsafe('DROP TRIGGER test_same_instant ON appointment_services');
+      await h.db.$executeRawUnsafe('DROP FUNCTION test_same_instant()');
+    }
+  });
   it('offers only starts where the whole visit fits', async () => {
     const s = await setup();
     const { body } = await h.call('get', `${s.w}/availability?services=${s.cut},${s.colour}:${s.sana}&date=2027-01-12`, undefined, s.t).expect(200);

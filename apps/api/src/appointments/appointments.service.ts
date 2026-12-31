@@ -62,6 +62,7 @@ export class AppointmentsService {
             if (done && done.idempotencyHash !== hash) throw new AppError(409, 'IDEMPOTENCY_MISMATCH');
             if (done) return done;
           }
+          await this.takeTurn(tx, business.id);
           const parts = await this.scheduler.parts(tx, business.id, req.services);
           const placed = await this.scheduler.place(tx, business, parts, req.startsAt);
           if (!placed) throw new AppError(409, 'SLOT_TAKEN');
@@ -106,6 +107,15 @@ export class AppointmentsService {
     }
   }
 
+  /**
+   * Bookings of one salon go one at a time, for the few milliseconds each takes. Without this, a rush
+   * for the same slot makes transactions block each other until the database stops one, a second each.
+   * The no-overlap constraint is still what guarantees that nobody is booked twice.
+   */
+  private takeTurn(tx: Tx, businessId: string) {
+    return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`book:${businessId}`}, 0))`;
+  }
+
   async find(tx: Tx, businessId: string, id: string): Promise<Booked> {
     const a = await tx.appointment.findFirst({ where: { id, businessId }, include: WITH_SERVICES });
     if (!a) throw notFound('appointment');
@@ -137,6 +147,7 @@ export class AppointmentsService {
 
   async reschedule(tx: Tx, business: Business, a: Booked, to: { startsAt: Date; staff?: (string | null)[] }, actor: Actor, reason?: string | null): Promise<void> {
     if (!canReschedule(a.status)) throw new AppError(409, 'STATUS_NOT_ALLOWED', { from: a.status });
+    await this.takeTurn(tx, business.id);
     const placed = await this.scheduler.place(tx, business, this.movable(a, to.staff), to.startsAt, a.id);
     if (!placed) throw new AppError(409, 'SLOT_TAKEN');
     const r = await tx.appointment.updateMany({
