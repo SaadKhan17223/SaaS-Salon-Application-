@@ -89,7 +89,7 @@ export function Subscription() {
       <section>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl">{t(running ? 'sub.change' : 'sub.choose')}</h2>
-          <div className="flex rounded-full bg-white/60 p-1 shadow-[inset_0_0_0_1px_rgb(36_29_59/0.12)]">{(['MONTH', 'YEAR'] as const).map((x) => <button key={x} type="button" aria-pressed={interval === x} onClick={() => setInterval(x)} className={cx('min-h-9 rounded-full px-4', interval === x && 'bg-indigo font-semibold text-white')}>{t(`sub.${x}`)}</button>)}</div>
+          <div className="flex rounded-full bg-white/60 p-1 shadow-[inset_0_0_0_1px_rgb(var(--line)/0.12)]">{(['MONTH', 'YEAR'] as const).map((x) => <button key={x} type="button" aria-pressed={interval === x} onClick={() => setInterval(x)} className={cx('min-h-9 rounded-full px-4', interval === x && 'bg-brand font-semibold text-white')}>{t(`sub.${x}`)}</button>)}</div>
         </div>
         {!d.plans.length || !d.providers.length ? <p className="text-soft">{t('sub.noPlans')}</p> : (
           <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">

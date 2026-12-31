@@ -11,10 +11,10 @@ const chairs: { name: [string, string]; bookings: Booking[] }[] = [
   { name: ['Bilal', 'بلال'], bookings: [[0, 1, ['Usman', 'عثمان'], ['Beard trim', 'داڑھی ٹرم'], 'COMPLETED'], [2, 2, ['Hamza', 'حمزہ'], ['Haircut', 'ہیئر کٹ'], 'CHECKED_IN'], [5, 1, ['Ali', 'علی'], ['Shave', 'شیو'], 'CONFIRMED']] },
 ];
 const tone: Partial<Record<AppointmentStatus, string>> = {
-  COMPLETED: 'bg-leaf-tint text-leaf',
+  COMPLETED: 'bg-done text-soft',
   IN_PROGRESS: 'bg-gold-tint text-gold',
-  CHECKED_IN: 'bg-indigo text-white',
-  CONFIRMED: 'bg-lilac text-indigo-deep',
+  CHECKED_IN: 'bg-brand text-white',
+  CONFIRMED: 'bg-brand-tint text-brand-deep',
 };
 
 /** The salon's mirror, reflecting the day: one column per chair, time running down. */
@@ -23,7 +23,7 @@ function Mirror({ locale }: { locale: Locale }) {
   return (
     <figure aria-label={translate(locale, 'home.sheet')} className="relative mx-auto w-full max-w-[34rem]">
       <div aria-hidden className="glass overflow-hidden rounded-b-[2.25rem] rounded-t-[17rem] p-2.5 sm:p-3.5">
-        <div className="overflow-hidden rounded-b-[1.6rem] rounded-t-[16.4rem] bg-[linear-gradient(170deg,rgb(255_255_255/0.85),rgb(255_255_255/0.45))] shadow-[inset_0_2px_6px_rgb(57_44_124/0.1)]">
+        <div className="overflow-hidden rounded-b-[1.6rem] rounded-t-[16.4rem] bg-[linear-gradient(170deg,rgb(255_255_255/0.85),rgb(255_255_255/0.45))] shadow-[inset_0_2px_6px_rgb(var(--shade)/0.1)]">
           <p className="grid h-40 place-content-end justify-center pb-5 text-center sm:h-52 sm:pb-8">
             <span className="text-6xl font-semibold tracking-tighter sm:text-7xl"><bdi dir="ltr">2:15</bdi></span>
           </p>

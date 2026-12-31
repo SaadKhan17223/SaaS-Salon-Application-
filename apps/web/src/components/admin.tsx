@@ -34,7 +34,7 @@ export function AdminSetup() {
   const a = useAction(async (f: FormData) => setDone(await api('/admin/auth/setup', { body: { token, name: str(f, 'name'), email: str(f, 'email'), password: String(f.get('password')) } })));
   return (
     <Focused title="Create the first administrator" lead="This page works once.">
-      {done ? <div className="grid gap-6"><Authenticator {...done} /><a href="/admin" className="font-semibold text-indigo underline">I have scanned it. Sign in</a></div> : (
+      {done ? <div className="grid gap-6"><Authenticator {...done} /><a href="/admin" className="font-semibold text-brand underline">I have scanned it. Sign in</a></div> : (
         <form onSubmit={(e) => a.run(values(e))} className="grid gap-5">
           <Input label="Your name" name="name" autoComplete="name" />
           <Input label="Email" name="email" type="email" autoComplete="username" />
@@ -78,7 +78,7 @@ export function AdminPortal() {
     <div className="mx-auto max-w-7xl px-4 pb-16 sm:px-6">
       <header className="glass sticky top-3 z-20 mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-[1.75rem] py-2 pe-3 ps-6">
         <span className="font-semibold">Platform admin</span>
-        <nav aria-label="Admin pages" className="order-last flex w-full gap-1 overflow-x-auto [scrollbar-width:none] lg:order-none lg:w-auto">{TABS.map(([k, l]) => <button key={k} type="button" aria-current={tab === k && !salon ? 'page' : undefined} onClick={() => { setTab(k); setSalon(null); }} className={cx('min-h-10 shrink-0 rounded-full px-4 transition-colors', tab === k ? 'bg-indigo font-semibold text-white' : 'hover:bg-white/80')}>{l}</button>)}</nav>
+        <nav aria-label="Admin pages" className="order-last flex w-full gap-1 overflow-x-auto [scrollbar-width:none] lg:order-none lg:w-auto">{TABS.map(([k, l]) => <button key={k} type="button" aria-current={tab === k && !salon ? 'page' : undefined} onClick={() => { setTab(k); setSalon(null); }} className={cx('min-h-10 shrink-0 rounded-full px-4 transition-colors', tab === k ? 'bg-brand font-semibold text-white' : 'hover:bg-white/80')}>{l}</button>)}</nav>
         <span className="flex items-center gap-2 text-sm"><span>{me.data.name}, {words(me.data.role)}</span><Button look="plain" onClick={async () => { await api('/admin/auth/logout', { body: {} }); qc.removeQueries({ queryKey: ['admin'] }); location.reload(); }}>Sign out</Button></span>
       </header>
       <main id="main" className="pt-8">
@@ -115,7 +115,7 @@ function Overview() {
 }
 
 const STATE: Record<AccessState, string> = { draft: 'Setting up', trialing: 'Trial', active: 'Paying', past_due: 'Payment failed', grace_period: 'Payment due', cancelled: 'Cancelled', expired: 'Expired', suspended: 'Suspended' };
-const Tag = ({ s }: { s: AccessState }) => <span className={cx('rounded-full px-2.5 py-0.5 text-sm font-medium', s === 'active' ? 'bg-leaf-tint text-leaf' : s === 'trialing' ? 'bg-lilac text-indigo-deep' : s === 'draft' ? 'bg-white text-soft' : s === 'past_due' || s === 'grace_period' ? 'bg-gold-tint text-gold' : 'bg-brick-tint text-brick')}>{STATE[s]}</span>;
+const Tag = ({ s }: { s: AccessState }) => <span className={cx('rounded-full px-2.5 py-0.5 text-sm font-medium', s === 'active' ? 'bg-leaf-tint text-leaf' : s === 'trialing' ? 'bg-brand-tint text-brand-deep' : s === 'draft' ? 'bg-white text-soft' : s === 'past_due' || s === 'grace_period' ? 'bg-gold-tint text-gold' : 'bg-brick-tint text-brick')}>{STATE[s]}</span>;
 
 function Salons({ onOpen }: { onOpen: (id: string) => void }) {
   const [text, setText] = useState('');
@@ -199,7 +199,7 @@ function InvoiceList({ items, can, onOpen }: { items: (Invoice & { businessId?: 
       <ul className="pane divide-y divide-rule">
         {items.map((i) => (
           <li key={i.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-3">
-            <span>#{i.number} {i.businessName && <button type="button" onClick={() => onOpen?.(i.businessId!)} className="font-medium text-indigo underline"><bdi>{i.businessName}</bdi></button>} {i.planVersion.plan.name}, {i.planVersion.interval === 'MONTH' ? 'monthly' : 'yearly'}<span className="block text-soft">{when(i.createdAt)}, {i.provider}{i.paymentRef && `, ${i.paymentRef}`}{i.failedAt && i.status === 'OPEN' && ', payment failed'}</span></span>
+            <span>#{i.number} {i.businessName && <button type="button" onClick={() => onOpen?.(i.businessId!)} className="font-medium text-brand underline"><bdi>{i.businessName}</bdi></button>} {i.planVersion.plan.name}, {i.planVersion.interval === 'MONTH' ? 'monthly' : 'yearly'}<span className="block text-soft">{when(i.createdAt)}, {i.provider}{i.paymentRef && `, ${i.paymentRef}`}{i.failedAt && i.status === 'OPEN' && ', payment failed'}</span></span>
             <span className="flex flex-wrap items-center gap-2"><strong>{money(i.amountMinor, i.currency)}</strong><span className="text-soft">{words(i.status)}</span>
               {can('billing') && i.status === 'OPEN' && <><Button look="quiet" onClick={() => setAct({ i, action: 'mark_paid' })}>Confirm payment</Button><Button look="plain" onClick={() => setAct({ i, action: 'void' })}>Cancel</Button></>}
               {can('billing') && i.status === 'PAID' && <Button look="plain" onClick={() => setAct({ i, action: 'refund' })}>Refund</Button>}
@@ -294,7 +294,7 @@ function Users({ can, onOpen }: { can: (p: AdminPower) => boolean; onOpen: (id: 
       <Title>Accounts</Title>
       <input type="search" aria-label="Search accounts" placeholder="Name or email, at least 3 letters" value={text} onChange={(e) => setText(e.target.value)} className="control mb-4 max-w-md" />
       <Problem error={q.error} />
-      {q.data && q.data.length > 0 && <ul className="pane divide-y divide-rule">{q.data.map((u) => <li key={u.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"><span><bdi className="font-medium">{u.name}</bdi><span className="block text-soft">{u.email}{!u.emailVerifiedAt && ', not confirmed'}</span></span><span className="flex flex-wrap items-center gap-3">{u.memberships.map((m) => <button key={m.business.id} type="button" onClick={() => onOpen(m.business.id)} className="text-indigo underline"><bdi>{m.business.name}</bdi>, {words(m.role)}</button>)}{can('businesses') && <Button look="quiet" onClick={() => setOut(u)}>Sign out everywhere</Button>}</span></li>)}</ul>}
+      {q.data && q.data.length > 0 && <ul className="pane divide-y divide-rule">{q.data.map((u) => <li key={u.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3"><span><bdi className="font-medium">{u.name}</bdi><span className="block text-soft">{u.email}{!u.emailVerifiedAt && ', not confirmed'}</span></span><span className="flex flex-wrap items-center gap-3">{u.memberships.map((m) => <button key={m.business.id} type="button" onClick={() => onOpen(m.business.id)} className="text-brand underline"><bdi>{m.business.name}</bdi>, {words(m.role)}</button>)}{can('businesses') && <Button look="quiet" onClick={() => setOut(u)}>Sign out everywhere</Button>}</span></li>)}</ul>}
       {out && <Dialog title={`Sign out ${out.name}`} onClose={() => setOut(null)}><form onSubmit={(e) => send.run(`/users/${out.id}/sign-out`, { body: str(values(e), 'reason') }, 'POST', () => setOut(null))} className="grid gap-4"><p>They will need their password to sign in again on every device.</p><Input label="Reason" name="reason" minLength={3} hint="Kept in the audit log" /><Problem error={send.error} /><Button type="submit" look="danger" busy={send.busy}>Sign out everywhere</Button></form></Dialog>}
     </>
   );

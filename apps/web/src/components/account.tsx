@@ -41,8 +41,8 @@ export function LoginForm() {
         <Problem error={a.error} />
         <Button type="submit" busy={a.busy}>{t('auth.login.submit')}</Button>
         <p className="flex flex-wrap justify-between gap-3">
-          <Link href="/forgot" className="text-indigo underline">{t('auth.forgot')}</Link>
-          <span>{t('auth.login.none')} <Link href="/signup" className="text-indigo underline">{t('auth.signup.submit')}</Link></span>
+          <Link href="/forgot" className="text-brand underline">{t('auth.forgot')}</Link>
+          <span>{t('auth.login.none')} <Link href="/signup" className="text-brand underline">{t('auth.signup.submit')}</Link></span>
         </p>
         <DemoButton />
       </form>
@@ -65,7 +65,7 @@ export function SignupForm() {
         <Input label={t('auth.password')} hint={t('auth.passwordHint')} name="password" type="password" minLength={10} autoComplete="new-password" />
         <Problem error={a.error} />
         <Button type="submit" busy={a.busy}>{t('auth.signup.submit')}</Button>
-        <p>{t('auth.signup.have')} <Link href="/login" className="text-indigo underline">{t('auth.login.submit')}</Link></p>
+        <p>{t('auth.signup.have')} <Link href="/login" className="text-brand underline">{t('auth.login.submit')}</Link></p>
       </form>
     </Focused>
   );

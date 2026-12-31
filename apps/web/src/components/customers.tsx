@@ -69,7 +69,7 @@ export function CustomerPage() {
   ] as const;
   return (
     <>
-      <Link href={`/app/${business.id}/customers`} className="mb-1 inline-flex min-h-11 items-center gap-1.5 font-semibold text-indigo"><Chevron back />{t('nav.customers')}</Link>
+      <Link href={`/app/${business.id}/customers`} className="mb-1 inline-flex min-h-11 items-center gap-1.5 font-semibold text-brand"><Chevron back />{t('nav.customers')}</Link>
       <h1 className="mt-2 text-3xl" dir="auto">{c.name}</h1>
       <p className="mt-1 flex flex-wrap gap-x-4 text-soft">{c.phone && <a href={`tel:${c.phone}`} className="underline"><Ltr>{c.phone}</Ltr></a>}{c.email && <Ltr>{c.email}</Ltr>}</p>
       <dl className="mt-6 glass flex flex-wrap gap-x-10 gap-y-4 rounded-[1.75rem] px-6 py-5">{facts.map(([k, v]) => <div key={k}><dt className="text-soft">{k}</dt><dd className="text-lg font-semibold">{v}</dd></div>)}</dl>

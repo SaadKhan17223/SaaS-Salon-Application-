@@ -44,7 +44,7 @@ export function Onboarding() {
     <Focused title={t(`setup.${step}.title`)} lead={lead} signedIn>
       <div className="mb-7">
         <p className="mb-2 text-soft">{t('setup.step', { n, total: STEPS.length })}</p>
-        <progress value={n} max={STEPS.length} aria-label={t('setup.title')} className="block h-1.5 w-full appearance-none overflow-hidden rounded bg-rule [&::-moz-progress-bar]:bg-indigo [&::-webkit-progress-bar]:bg-rule [&::-webkit-progress-value]:bg-indigo" />
+        <progress value={n} max={STEPS.length} aria-label={t('setup.title')} className="block h-1.5 w-full appearance-none overflow-hidden rounded bg-rule [&::-moz-progress-bar]:bg-brand [&::-webkit-progress-bar]:bg-rule [&::-webkit-progress-value]:bg-brand" />
       </div>
       {step === 'email' && <VerifyStep onDone={refresh} />}
       {step === 'business' && <BusinessStep onDone={refresh} />}

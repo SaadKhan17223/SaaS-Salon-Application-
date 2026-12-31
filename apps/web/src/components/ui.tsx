@@ -10,9 +10,9 @@ export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Bool
 
 const base = 'inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 py-1.5 font-semibold transition-[background-color,box-shadow,transform] duration-150 active:scale-[0.97] disabled:opacity-55';
 const looks = {
-  primary: 'bg-indigo text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.28),0_10px_22px_-10px_rgb(57_44_124/0.75)] hover:bg-indigo-deep',
-  quiet: 'border border-white bg-white/65 shadow-[inset_0_0_0_1px_rgb(36_29_59/0.12),0_6px_16px_-10px_rgb(57_44_124/0.5)] hover:bg-white',
-  plain: 'text-indigo underline-offset-4 hover:underline px-1',
+  primary: 'bg-brand text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.28),0_10px_22px_-10px_rgb(var(--shade)/0.75)] hover:bg-brand-deep',
+  quiet: 'border border-white bg-white/65 shadow-[inset_0_0_0_1px_rgb(var(--line)/0.12),0_6px_16px_-10px_rgb(var(--shade)/0.5)] hover:bg-white',
+  plain: 'text-brand underline-offset-4 hover:underline px-1',
   danger: 'border border-brick/45 bg-white/65 text-brick hover:bg-brick-tint',
 };
 type Look = keyof typeof looks;
@@ -60,7 +60,7 @@ export function Select({ label, children, className, optional, ...p }: Omit<Comp
 export function Check({ label, ...p }: Omit<ComponentProps<'input'>, 'type'> & { label: ReactNode }) {
   return (
     <label className="flex min-h-11 items-center gap-3">
-      <input type="checkbox" {...p} className="size-5 shrink-0 accent-indigo" />
+      <input type="checkbox" {...p} className="size-5 shrink-0 accent-brand" />
       <span>{label}</span>
     </label>
   );
@@ -73,7 +73,7 @@ export function More({ label, children, open, className }: { label?: string; chi
   useEffect(() => { if (open) ref.current!.open = true; }, [open]);
   return (
     <details ref={ref} onInvalidCapture={() => { ref.current!.open = true; }} className={cx('group', className)}>
-      <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-full font-semibold text-indigo [&::-webkit-details-marker]:hidden"><span className="transition-transform group-open:rotate-90"><Chevron /></span>{label ?? t('common.more')}</summary>
+      <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-full font-semibold text-brand [&::-webkit-details-marker]:hidden"><span className="transition-transform group-open:rotate-90"><Chevron /></span>{label ?? t('common.more')}</summary>
       <div className="pt-3">{children}</div>
     </details>
   );
@@ -82,8 +82,8 @@ export function More({ label, children, open, className }: { label?: string; chi
 /** One choice out of a few, always visible. */
 export function Pills<T extends string>({ label, value, options, onChange, className }: { label: string; value: T; options: (readonly [T, ReactNode])[]; onChange: (v: T) => void; className?: string }) {
   return (
-    <div role="group" aria-label={label} className={cx('flex w-fit max-w-full overflow-x-auto rounded-full bg-white/60 p-1 shadow-[inset_0_0_0_1px_rgb(36_29_59/0.12)] [scrollbar-width:none]', className)}>
-      {options.map(([v, text]) => <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)} className={cx('min-h-10 shrink-0 grow whitespace-nowrap rounded-full px-4 transition-colors', value === v ? 'bg-indigo font-semibold text-white' : 'hover:bg-white/70')}>{text}</button>)}
+    <div role="group" aria-label={label} className={cx('flex w-fit max-w-full overflow-x-auto rounded-full bg-white/60 p-1 shadow-[inset_0_0_0_1px_rgb(var(--line)/0.12)] [scrollbar-width:none]', className)}>
+      {options.map(([v, text]) => <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)} className={cx('min-h-10 shrink-0 grow whitespace-nowrap rounded-full px-4 transition-colors', value === v ? 'bg-brand font-semibold text-white' : 'hover:bg-white/70')}>{text}</button>)}
     </div>
   );
 }
@@ -91,13 +91,13 @@ export function Pills<T extends string>({ label, value, options, onChange, class
 export function Chips<T extends string>({ label, value, options, onChange }: { label: string; value: T | null; options: (readonly [T, ReactNode])[]; onChange: (v: T) => void }) {
   return (
     <div role="group" aria-label={label} className="flex flex-wrap gap-2">
-      {options.map(([v, text]) => <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)} className={cx('min-h-11 rounded-full border px-4 transition-colors', value === v ? 'border-indigo bg-indigo font-semibold text-white' : 'border-white bg-white/70 shadow-[inset_0_0_0_1px_rgb(36_29_59/0.12)] hover:bg-white')}>{text}</button>)}
+      {options.map(([v, text]) => <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)} className={cx('min-h-11 rounded-full border px-4 transition-colors', value === v ? 'border-brand bg-brand font-semibold text-white' : 'border-white bg-white/70 shadow-[inset_0_0_0_1px_rgb(var(--line)/0.12)] hover:bg-white')}>{text}</button>)}
     </div>
   );
 }
 
 export function Notice({ tone = 'error', children }: { tone?: 'error' | 'ok' | 'info'; children: ReactNode }) {
-  const c = { error: 'bg-brick-tint text-brick', ok: 'bg-leaf-tint text-leaf', info: 'bg-lilac text-indigo-deep' }[tone];
+  const c = { error: 'bg-brick-tint text-brick', ok: 'bg-leaf-tint text-leaf', info: 'bg-brand-tint text-brand-deep' }[tone];
   return <div role={tone === 'error' ? 'alert' : 'status'} className={cx('rounded-2xl px-4 py-3', c)}>{children}</div>;
 }
 export function Problem({ error, retry }: { error: unknown; retry?: () => void }) {
@@ -116,10 +116,10 @@ export function Loading() {
 
 const tones: Record<AppointmentStatus, string> = {
   PENDING_CONFIRMATION: 'bg-white/80 border border-dashed border-rule-strong',
-  CONFIRMED: 'bg-lilac text-indigo-deep',
-  CHECKED_IN: 'bg-indigo text-white',
+  CONFIRMED: 'bg-brand-tint text-brand-deep',
+  CHECKED_IN: 'bg-brand text-white',
   IN_PROGRESS: 'bg-gold-tint text-gold',
-  COMPLETED: 'bg-leaf-tint text-leaf',
+  COMPLETED: 'bg-done text-soft',
   CANCELLED: 'bg-paper text-soft border border-rule line-through',
   NO_SHOW: 'bg-brick-tint text-brick',
 };
@@ -173,7 +173,7 @@ export function Dialog({ title, onClose, children, wide }: { title: string; onCl
       aria-label={title}
       onCancel={(e) => { e.preventDefault(); onClose(); }}
       onClick={(e) => e.target === e.currentTarget && onClose()}
-      className={cx('m-auto max-h-[92dvh] w-[calc(100%-1.5rem)] overflow-y-auto glass rounded-[1.75rem] !bg-[linear-gradient(160deg,rgb(255_255_255/0.95),rgb(246_243_253/0.9))] p-0', wide ? 'max-w-3xl' : 'max-w-xl')}
+      className={cx('m-auto max-h-[92dvh] w-[calc(100%-1.5rem)] overflow-y-auto glass rounded-[1.75rem] !bg-[linear-gradient(160deg,rgb(255_255_255/0.95),rgb(var(--panel)/0.94))] p-0', wide ? 'max-w-3xl' : 'max-w-xl')}
     >
       <div className="p-5 sm:p-7">
         <div className="mb-5 flex items-start justify-between gap-4">

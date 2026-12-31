@@ -95,7 +95,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
               <nav aria-label={t('nav.menu')} className="grid gap-0.5">
                 <Bell withLabel />
                 {items.map((n) => (
-                  <Link key={n.label} href={root + n.path} aria-current={isOn(n) ? 'page' : undefined} className={cx('flex min-h-11 items-center gap-3 rounded-2xl px-3 transition-colors', isOn(n) ? 'bg-indigo font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.25),0_10px_20px_-12px_rgb(57_44_124/0.9)]' : 'hover:bg-white/80')}>
+                  <Link key={n.label} href={root + n.path} aria-current={isOn(n) ? 'page' : undefined} className={cx('flex min-h-11 items-center gap-3 rounded-2xl px-3 transition-colors', isOn(n) ? 'bg-brand font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.25),0_10px_20px_-12px_rgb(var(--shade)/0.9)]' : 'hover:bg-white/80')}>
                     <Icon name={n.icon} />{t(n.label)}
                   </Link>
                 ))}
@@ -110,7 +110,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         </aside>
         <div className="min-w-0">
           {ws.access.state === 'trialing' && ws.role === 'OWNER' && new Date(ws.access.trial!.expiresAt).getTime() - Date.now() < 30 * 86_400_000 && (
-            <p className="mx-5 mt-4 w-fit rounded-full bg-lilac px-4 py-1.5 text-indigo-deep lg:mx-8">{t('trial.left', { date: `${dateLong(ws.access.trial!.expiresAt, ws.business.timezone)}` })}</p>
+            <p className="mx-5 mt-4 w-fit rounded-full bg-brand-tint px-4 py-1.5 text-brand-deep lg:mx-8">{t('trial.left', { date: `${dateLong(ws.access.trial!.expiresAt, ws.business.timezone)}` })}</p>
           )}
           {(ws.access.state === 'past_due' || ws.access.state === 'grace_period') && ws.role === 'OWNER' && !isOn({ path: '/subscription' }) && (
             <p className="mx-5 mt-4 w-fit rounded-full bg-brick-tint px-4 py-1.5 text-brick lg:mx-8"><Link href={`${root}/subscription`} className="font-semibold underline">{t('sub.dueBanner')}</Link></p>
@@ -129,7 +129,7 @@ function TabBar({ items, root, isOn }: { items: NavItem[]; root: string; isOn: (
   if (!items.length) return null;
   return (
     <nav aria-label={t('nav.menu')} className="glass fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-md rounded-[1.75rem] p-1.5 lg:hidden">
-      {items.map((n) => <Link key={n.label} href={root + n.path} aria-current={isOn(n) ? 'page' : undefined} className={cx('flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[1.4rem] text-[0.75rem] font-medium tracking-tight transition-colors', isOn(n) && 'bg-indigo text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.25)]')}><Icon name={n.icon} /><span className="max-w-full truncate">{t(n.label)}</span></Link>)}
+      {items.map((n) => <Link key={n.label} href={root + n.path} aria-current={isOn(n) ? 'page' : undefined} className={cx('flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[1.4rem] text-[0.75rem] font-medium tracking-tight transition-colors', isOn(n) && 'bg-brand text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.25)]')}><Icon name={n.icon} /><span className="max-w-full truncate">{t(n.label)}</span></Link>)}
     </nav>
   );
 }
@@ -139,7 +139,7 @@ function Account({ name, role, signOut }: { name: string; role: string; signOut:
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" aria-haspopup="dialog" aria-label={t('nav.account')} onClick={() => setOpen(true)} className="grid size-11 place-items-center"><span aria-hidden className="grid size-9 place-items-center rounded-full bg-indigo font-semibold text-white">{name.trim().charAt(0).toUpperCase()}</span></button>
+      <button type="button" aria-haspopup="dialog" aria-label={t('nav.account')} onClick={() => setOpen(true)} className="grid size-11 place-items-center"><span aria-hidden className="grid size-9 place-items-center rounded-full bg-brand font-semibold text-white">{name.trim().charAt(0).toUpperCase()}</span></button>
       {open && <Dialog title={name} onClose={() => setOpen(false)}><p className="-mt-4 mb-6 text-soft">{role}</p><div className="flex flex-wrap items-center gap-4"><Button look="quiet" onClick={signOut}>{t('auth.logout')}</Button><LanguageSwitch signedIn /></div></Dialog>}
     </>
   );
@@ -156,7 +156,7 @@ export function MoneyTabs() {
     <>
       <PageHead title={t('nav.money')} />
       <nav aria-label={t('nav.money')} className="-mt-1 mb-6 flex gap-6 overflow-x-auto border-b border-rule [scrollbar-width:none]">
-        {items.map((n) => { const on = path.endsWith(n.path); return <Link key={n.path} href={`/app/${business.id}${n.path}`} aria-current={on ? 'page' : undefined} className={cx('min-h-11 shrink-0 border-b-2 pt-2 text-lg', on ? 'border-indigo font-semibold text-indigo' : 'border-transparent text-soft hover:text-ink')}>{t(n.label)}</Link>; })}
+        {items.map((n) => { const on = path.endsWith(n.path); return <Link key={n.path} href={`/app/${business.id}${n.path}`} aria-current={on ? 'page' : undefined} className={cx('min-h-11 shrink-0 border-b-2 pt-2 text-lg', on ? 'border-brand font-semibold text-brand' : 'border-transparent text-soft hover:text-ink')}>{t(n.label)}</Link>; })}
       </nav>
     </>
   );
@@ -165,7 +165,7 @@ export function MoneyTabs() {
 export function BackToSalon() {
   const { t } = useI18n();
   const { business } = useWorkspace();
-  return <Link href={`/app/${business.id}/salon`} className="mb-1 inline-flex min-h-11 items-center gap-1.5 font-semibold text-indigo"><Chevron back />{t('nav.salon')}</Link>;
+  return <Link href={`/app/${business.id}/salon`} className="mb-1 inline-flex min-h-11 items-center gap-1.5 font-semibold text-brand"><Chevron back />{t('nav.salon')}</Link>;
 }
 
 export function useExport() {

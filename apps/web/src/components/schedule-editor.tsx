@@ -28,7 +28,7 @@ export function ScheduleEditor({ value, onChange, emptyText, template }: { value
           const last = rows.at(-1);
           return (
             <li key={d} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5">
-              <label className="flex min-h-11 w-34 cursor-pointer items-center gap-3 font-medium"><input type="checkbox" className="size-5 shrink-0 accent-indigo" checked={!!rows.length} onChange={(e) => setDay(d, e.target.checked ? (model.length ? model : [{ ...template, weekday: d }]) : [])} />{weekday(d)}</label>
+              <label className="flex min-h-11 w-34 cursor-pointer items-center gap-3 font-medium"><input type="checkbox" className="size-5 shrink-0 accent-brand" checked={!!rows.length} onChange={(e) => setDay(d, e.target.checked ? (model.length ? model : [{ ...template, weekday: d }]) : [])} />{weekday(d)}</label>
               {!rows.length ? <span className="text-soft">{emptyText}</span> : (
                 <div className="order-last grid basis-full gap-1.5 sm:order-none sm:basis-auto">
                   {rows.map((r, i) => (

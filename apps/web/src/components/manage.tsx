@@ -51,7 +51,7 @@ export function ServicesPage() {
                     <span className="block text-soft">{duration(s.durationMin)}{!s.active ? `, ${t('svc.inactive')}` : !s.visible ? `, ${t('svc.hidden')}` : ''}</span>
                     {s.active && !s.staffIds.length && <span className="block text-brick">{t('svc.nobody')}</span>}
                   </span>
-                  <span className="flex shrink-0 items-center gap-3 text-indigo"><span className="font-semibold text-ink">{money(s.priceMinor, s.currency)}</span><Chevron /></span>
+                  <span className="flex shrink-0 items-center gap-3 text-brand"><span className="font-semibold text-ink">{money(s.priceMinor, s.currency)}</span><Chevron /></span>
                 </button></li>
               ))}
             </ul>
@@ -212,12 +212,12 @@ export function SalonPage() {
     <>
       <PageHead title={business.name} />
       <section className="glass mb-8 flex max-w-3xl flex-wrap items-center justify-between gap-4 rounded-[1.75rem] px-6 py-5">
-        <div className="min-w-0"><h2 className="text-lg">{t('overview.link')}</h2><p className="text-soft">{t('salon.linkHint')}</p><Link href={link} className="break-all font-semibold text-indigo underline"><Ltr>{link}</Ltr></Link></div>
+        <div className="min-w-0"><h2 className="text-lg">{t('overview.link')}</h2><p className="text-soft">{t('salon.linkHint')}</p><Link href={link} className="break-all font-semibold text-brand underline"><Ltr>{link}</Ltr></Link></div>
         <Button onClick={async () => { await navigator.clipboard.writeText(location.origin + link); setCopied(true); }}>{t(copied ? 'overview.copied' : 'overview.copy')}</Button>
       </section>
       <ul className="pane max-w-3xl divide-y divide-rule">
-        {allowed(SALON, permissions).map((n) => <li key={n.path}><Link href={`/app/${business.id}${n.path}`} className="flex min-h-15 items-center gap-4 px-5 py-3 hover:bg-white/70"><span className="text-indigo"><Icon name={n.icon} /></span><span className="flex-1 text-lg font-medium">{t(n.label)}</span><span className="text-indigo"><Chevron /></span></Link></li>)}
-        {can('data.export') && <li><button type="button" disabled={x.busy} onClick={() => x.run()} className="flex min-h-15 w-full items-center gap-4 px-5 py-3 text-start hover:bg-white/70"><span className="text-indigo"><Icon name="download" /></span><span className="flex-1 text-lg font-medium">{t('trial.export')}</span></button></li>}
+        {allowed(SALON, permissions).map((n) => <li key={n.path}><Link href={`/app/${business.id}${n.path}`} className="flex min-h-15 items-center gap-4 px-5 py-3 hover:bg-white/70"><span className="text-brand"><Icon name={n.icon} /></span><span className="flex-1 text-lg font-medium">{t(n.label)}</span><span className="text-brand"><Chevron /></span></Link></li>)}
+        {can('data.export') && <li><button type="button" disabled={x.busy} onClick={() => x.run()} className="flex min-h-15 w-full items-center gap-4 px-5 py-3 text-start hover:bg-white/70"><span className="text-brand"><Icon name="download" /></span><span className="flex-1 text-lg font-medium">{t('trial.export')}</span></button></li>}
       </ul>
       <Problem error={x.error} />
     </>

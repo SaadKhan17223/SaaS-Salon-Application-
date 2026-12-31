@@ -47,10 +47,10 @@ Read `docs/SPEC.md` for requirements and `docs/STATUS.md` for what exists. Do no
 - Each screen has one main button, and each row at most one: the next step for that person. Rare choices go in `<More>` or the details window. Forms open when asked for.
 - Never leave a disabled button unexplained. Its label says what is missing.
 - `NewVisit` is the only way to add a visit and `Checkout` the only way to take money.
-- Direction: the salon mirror. Frosted panels in soft indigo and gold light, few lines, large quiet type. Tokens and the reasons are in `apps/web/src/app/globals.css`.
+- Direction: the salon mirror. Frosted panels in soft, nearly neutral daylight, with deep petrol as the one strong colour, few lines, large quiet type. Every colour is set at the top of `apps/web/src/app/globals.css`; never write a colour value anywhere else.
 - `.glass` (real blur) is for the few surfaces that float: menus, dialogs, the bottom bar, one hero panel. Lists and tables use `.pane`, which stays fast on inexpensive phones.
 - Never put a `position: fixed` element inside `.glass`; the blur traps it.
-- Gold means work in progress. Solid indigo means the current page or the main action.
+- Gold means work in progress. Solid brand colour means the current page or the main action.
 
 ## Schema changes
 - `migrate:new` creates a migration without applying it. Read the SQL: Prisma does not know about the policies, triggers and exclusion constraint, and must not drop them.

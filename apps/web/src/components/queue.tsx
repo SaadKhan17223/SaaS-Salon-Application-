@@ -26,11 +26,11 @@ export function MyPlacePage() {
     <Focused title={p.salon.name} lead={<Names list={p.services.map((s) => (locale === 'ur' && s.nameUr) || s.name)} />}>
       <div className="grid justify-items-start gap-4">
         <p className="text-lg">{t('queue.yourNumber')}</p>
-        <p className={cx('rounded-t-full rounded-b-[2rem] px-14 pb-8 pt-16 text-8xl shadow-[inset_0_2px_0_rgb(255_255_255/0.9)] font-semibold leading-none', p.status === 'IN_SERVICE' ? 'bg-gold-tint text-gold' : 'bg-lilac text-indigo-deep')}><Ltr>{p.number}</Ltr></p>
+        <p className={cx('rounded-t-full rounded-b-[2rem] px-14 pb-8 pt-16 text-8xl shadow-[inset_0_2px_0_rgb(255_255_255/0.9)] font-semibold leading-none', p.status === 'IN_SERVICE' ? 'bg-gold-tint text-gold' : 'bg-brand-tint text-brand-deep')}><Ltr>{p.number}</Ltr></p>
         <p role="status" className="text-2xl font-semibold">{line}</p>
         {p.status === 'WAITING' && p.estimatedStart && <p>{t('queue.estimate', { time: time(p.estimatedStart, p.salon.timezone) })}<span className="block text-soft">{t('queue.estimateNote')}</span></p>}
         {p.status === 'WAITING' && !p.estimatedStart && <Notice tone="info">{t('queue.notToday')}</Notice>}
-        <a href={`tel:${p.salon.phone}`} className="text-indigo underline"><Ltr>{p.salon.phone}</Ltr></a>
+        <a href={`tel:${p.salon.phone}`} className="text-brand underline"><Ltr>{p.salon.phone}</Ltr></a>
       </div>
     </Focused>
   );

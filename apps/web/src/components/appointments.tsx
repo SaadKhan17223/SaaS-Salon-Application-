@@ -33,7 +33,7 @@ export function TimeGrid({ slots, value, onPick, timezone, empty }: { slots: Slo
     {parts.length > 1 && <h3 className="mb-1.5 text-soft">{t(k)}</h3>}
     <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
       {list.map((s) => (
-        <button key={s.startsAt} type="button" aria-pressed={value === s.startsAt} onClick={() => onPick(s.startsAt)} className={cx('min-h-11 rounded-full border transition-colors', value === s.startsAt ? 'border-indigo bg-indigo font-semibold text-white' : 'border-white bg-white/70 shadow-[inset_0_0_0_1px_rgb(36_29_59/0.12)] hover:bg-white')}>
+        <button key={s.startsAt} type="button" aria-pressed={value === s.startsAt} onClick={() => onPick(s.startsAt)} className={cx('min-h-11 rounded-full border transition-colors', value === s.startsAt ? 'border-brand bg-brand font-semibold text-white' : 'border-white bg-white/70 shadow-[inset_0_0_0_1px_rgb(var(--line)/0.12)] hover:bg-white')}>
           {time(s.startsAt, timezone)}
         </button>
       ))}
@@ -82,7 +82,7 @@ export function CalendarPage() {
         <div className="flex items-center gap-1">
           <Button look="quiet" className="!px-3" aria-label={t('common.previous')} onClick={() => setDay(shift(day, -step))}><Chevron back /></Button>
           {/* The date itself opens the date picker, so there is one control for one thing. */}
-          <label className="relative grid min-h-11 cursor-pointer place-items-center rounded-full px-3 text-center text-lg font-semibold hover:bg-white/70 has-focus-visible:outline-2 has-focus-visible:outline-indigo">
+          <label className="relative grid min-h-11 cursor-pointer place-items-center rounded-full px-3 text-center text-lg font-semibold hover:bg-white/70 has-focus-visible:outline-2 has-focus-visible:outline-brand">
             <span aria-hidden>{view === 'day' ? (day === today ? `${t('common.today')}, ${date(noon(day), zone)}` : dateLong(noon(day), zone)) : `${date(noon(from), zone)} – ${date(noon(to), zone)}`}</span>
             <input type="date" aria-label={t('appt.date')} value={day} onClick={(e) => e.currentTarget.showPicker?.()} onChange={(e) => e.target.value && setDay(e.target.value)} className="absolute inset-0 size-full cursor-pointer opacity-0" />
           </label>
@@ -143,9 +143,9 @@ function DayGrid({ day, rows, chairs, zone, onOpen, onEmpty }: { day: string; ro
   return (
     <div className="overflow-x-auto pane">
       <div className="grid" style={{ gridTemplateColumns: `5.25rem repeat(${chairs.length}, minmax(9.5rem, 1fr))` }}>
-        <div className="sticky start-0 z-20 border-b border-rule bg-[#fbfaff]" />
+        <div className="sticky start-0 z-20 border-b border-rule bg-sheet" />
         {chairs.map((c) => <div key={c.id} className="truncate border-b border-s border-rule px-3 py-2.5 font-semibold" dir="auto">{c.name}</div>)}
-        <div className="sticky start-0 z-20 bg-[#fbfaff]" style={{ height }}>
+        <div className="sticky start-0 z-20 bg-sheet" style={{ height }}>
           {Array.from({ length: last - first }, (_, i) => (
             <div key={i} className="absolute inset-x-0 whitespace-nowrap pe-2 pt-0.5 text-end text-sm text-soft" style={{ top: i * 60 * PX_PER_MIN }}>{time(start.set({ hour: (first + i) % 24 }).toJSDate(), zone)}</div>
           ))}
@@ -189,7 +189,7 @@ function WeekList({ from, rows, zone, onOpen }: { from: string; rows: Appointmen
         const list = rows.filter((r) => localDate(r.startsAt, zone) === d);
         return (
           <section key={d} className="min-w-0 border-b border-rule p-2 lg:min-h-96 lg:border-b-0 lg:border-s lg:first:border-s-0">
-            <h3 className={cx('mb-2 px-1 font-semibold', d === today && 'text-indigo')}>{date(DateTime.fromISO(d, { zone }).set({ hour: 12 }).toJSDate(), zone)}</h3>
+            <h3 className={cx('mb-2 px-1 font-semibold', d === today && 'text-brand')}>{date(DateTime.fromISO(d, { zone }).set({ hour: 12 }).toJSDate(), zone)}</h3>
             {!list.length && <p className="px-1 text-sm text-soft">{t('appt.empty')}</p>}
             <ul className="grid gap-1">
               {list.map((r) => (
@@ -250,7 +250,7 @@ export function AppointmentDialog({ id, onClose, pay }: { id: string; onClose: (
       <div className="grid gap-5">
         <div className="-mt-3 grid gap-2">
           <p className="text-lg">{dateLong(a.startsAt, zone)}, {time(a.startsAt, zone)} – {time(a.endsAt, zone)}</p>
-          <p className="flex flex-wrap items-center gap-x-4 gap-y-1"><Status value={a.status} />{a.customer.phone && <a href={`tel:${a.customer.phone}`} className="text-indigo underline"><Ltr>{a.customer.phone}</Ltr></a>}</p>
+          <p className="flex flex-wrap items-center gap-x-4 gap-y-1"><Status value={a.status} />{a.customer.phone && <a href={`tel:${a.customer.phone}`} className="text-brand underline"><Ltr>{a.customer.phone}</Ltr></a>}</p>
           {a.notes && <p dir="auto" className="rounded-2xl bg-gold-tint px-4 py-2.5">{a.notes}</p>}
         </div>
         <ul className="border-y border-rule" aria-label={t('appt.services')}>
@@ -281,7 +281,7 @@ export function AppointmentDialog({ id, onClose, pay }: { id: string; onClose: (
             )}
             <More label={t('visit.details')}>
               <div className="grid gap-3">
-                <p className="flex flex-wrap gap-x-4"><span>{t(`appt.source.${a.source}`)}, {t('appt.reference')} <Ltr>{a.reference}</Ltr></span>{can('customers.read') && <Link href={`/app/${business.id}/customers/${a.customer.id}`} className="text-indigo underline">{t('visit.customer')}</Link>}</p>
+                <p className="flex flex-wrap gap-x-4"><span>{t(`appt.source.${a.source}`)}, {t('appt.reference')} <Ltr>{a.reference}</Ltr></span>{can('customers.read') && <Link href={`/app/${business.id}/customers/${a.customer.id}`} className="text-brand underline">{t('visit.customer')}</Link>}</p>
                 {front && !isToday && a.status === 'CONFIRMED' && <Button look="quiet" className="justify-self-start" busy={act.busy} onClick={() => act.run('IN_PROGRESS')}>{t('visit.startEarly')}</Button>}
                 <ol className="grid gap-1.5" aria-label={t('appt.history')}>
                   {a.events.map((e) => (
@@ -423,7 +423,7 @@ function Services({ list, picked, name, toggle }: { list: Catalog['services']; p
     <div className="grid gap-2">
       {list.length > 10 && <input type="search" aria-label={t('visit.findService')} placeholder={t('visit.findService')} value={text} onChange={(e) => setText(e.target.value)} className="control" />}
       <div className="flex max-h-60 flex-wrap gap-2 overflow-y-auto p-0.5">
-        {shown.map((s) => <button key={s.id} type="button" aria-pressed={picked.includes(s.id)} onClick={() => toggle(s.id)} className={cx('min-h-11 rounded-2xl border px-3.5 py-1.5 text-start leading-snug transition-colors', picked.includes(s.id) ? 'border-indigo bg-indigo text-white' : 'border-white bg-white/70 shadow-[inset_0_0_0_1px_rgb(36_29_59/0.12)] hover:bg-white')}><bdi className="block font-medium">{name(s)}</bdi><span className="block text-sm">{money(s.priceMinor, s.currency)}</span></button>)}
+        {shown.map((s) => <button key={s.id} type="button" aria-pressed={picked.includes(s.id)} onClick={() => toggle(s.id)} className={cx('min-h-11 rounded-2xl border px-3.5 py-1.5 text-start leading-snug transition-colors', picked.includes(s.id) ? 'border-brand bg-brand text-white' : 'border-white bg-white/70 shadow-[inset_0_0_0_1px_rgb(var(--line)/0.12)] hover:bg-white')}><bdi className="block font-medium">{name(s)}</bdi><span className="block text-sm">{money(s.priceMinor, s.currency)}</span></button>)}
       </div>
     </div>
   );
@@ -441,9 +441,9 @@ export function DayPicker({ value, onChange, timezone, maxDays }: { value: strin
       <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2">
         {near.map((d) => {
           const iso = d.toISODate()!;
-          return <button key={iso} type="button" aria-pressed={iso === value} onClick={() => onChange(iso)} className={cx('min-w-16 shrink-0 rounded-2xl border px-2 py-2 text-center transition-colors', iso === value ? 'border-indigo bg-indigo text-white' : 'border-white bg-white/70 shadow-[inset_0_0_0_1px_rgb(36_29_59/0.1)] hover:bg-white')}><span className="block text-sm">{weekday(d.weekday, 'short')}</span><span className="block text-lg font-semibold">{d.day}</span></button>;
+          return <button key={iso} type="button" aria-pressed={iso === value} onClick={() => onChange(iso)} className={cx('min-w-16 shrink-0 rounded-2xl border px-2 py-2 text-center transition-colors', iso === value ? 'border-brand bg-brand text-white' : 'border-white bg-white/70 shadow-[inset_0_0_0_1px_rgb(var(--line)/0.1)] hover:bg-white')}><span className="block text-sm">{weekday(d.weekday, 'short')}</span><span className="block text-lg font-semibold">{d.day}</span></button>;
         })}
-        {maxDays > 13 && !other && <button type="button" onClick={() => setOther(true)} className="min-w-24 shrink-0 rounded-2xl px-3 font-semibold text-indigo">{t('visit.otherDate')}</button>}
+        {maxDays > 13 && !other && <button type="button" onClick={() => setOther(true)} className="min-w-24 shrink-0 rounded-2xl px-3 font-semibold text-brand">{t('visit.otherDate')}</button>}
       </div>
       {(other || far) && <input type="date" aria-label={t('appt.date')} value={value} min={today.toISODate()!} max={today.plus({ days: maxDays }).toISODate()!} onChange={(e) => e.target.value && onChange(e.target.value)} className="control !w-auto justify-self-start" />}
     </div>
@@ -466,7 +466,7 @@ function CustomerPicker({ value, onChange }: { value: Customer | null; onChange:
       <Input label={t('appt.customer')} type="search" placeholder={t('appt.findCustomer')} value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />
       {typed.length > 1 && q.data && q.data.items.length > 0 && (
         <ul className="divide-y divide-rule pane">
-          {q.data.items.slice(0, 5).map((c) => <li key={c.id}><button type="button" onClick={() => onChange(c)} className="flex min-h-11 w-full justify-between gap-3 px-4 py-2 text-start hover:bg-lilac"><bdi>{c.name}</bdi>{c.phone && <Ltr>{c.phone}</Ltr>}</button></li>)}
+          {q.data.items.slice(0, 5).map((c) => <li key={c.id}><button type="button" onClick={() => onChange(c)} className="flex min-h-11 w-full justify-between gap-3 px-4 py-2 text-start hover:bg-brand-tint"><bdi>{c.name}</bdi>{c.phone && <Ltr>{c.phone}</Ltr>}</button></li>)}
         </ul>
       )}
       <Button look="quiet" className="justify-self-start" onClick={() => setAdding(true)}>{typed.length > 1 ? t('visit.addNamed', { name: `\u2068${typed}\u2069` }) : t('appt.newCustomer')}</Button>

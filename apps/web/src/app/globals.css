@@ -1,27 +1,39 @@
 @import 'tailwindcss';
 
 /*
- * The salon mirror: frosted glass in soft window light.
- * Glass needs something behind it, so the page carries two lights: cool indigo and warm gold.
+ * The salon mirror: frosted glass in soft daylight. One colour does the work: deep petrol, which
+ * suits a barber shop and a beauty salon alike. The page behind it stays nearly neutral.
+ * To change the theme, change this block only. Nothing else in the site names a colour value.
  * Real blur is kept for the few surfaces that float (.glass). Lists and tables use .pane, which
  * looks the same standing still but costs nothing to scroll on an inexpensive phone.
  */
+:root {
+  /* Raw channels, for lines and shadows with transparency. */
+  --line: 18 38 43;
+  --shade: 10 63 73;
+  --panel: 244 248 248;
+  --light-1: #dcebec;
+  --light-2: #e3edef;
+  --light-3: #f4e9e0;
+}
 @theme {
-  --color-paper: #f4f2f8;
+  --color-paper: #f3f6f6;
   --color-sheet: #ffffff;
-  --color-rule: rgb(36 29 59 / 0.1);
-  --color-rule-strong: #857d95;
-  --color-ink: #1f1836;
-  --color-soft: #574f6c;
-  --color-indigo: #4a3a9b;
-  --color-indigo-deep: #392c7c;
-  --color-lilac: #e4defa;
-  --color-gold: #7a5510;
-  --color-gold-tint: #fae9c4;
-  --color-leaf: #235c40;
-  --color-leaf-tint: #d8eee1;
-  --color-brick: #98283a;
-  --color-brick-tint: #fbe1e4;
+  --color-rule: rgb(var(--line) / 0.1);
+  --color-rule-strong: #74878b;
+  --color-ink: #12262b;
+  --color-soft: #4a5e63;
+  --color-brand: #0f5561;
+  --color-brand-deep: #0a3f49;
+  --color-brand-tint: #d2e6e8;
+  /* Finished work steps back, so what still needs doing stands out. */
+  --color-done: #e6ebec;
+  --color-gold: #7a4f0a;
+  --color-gold-tint: #fbe6bd;
+  --color-leaf: #2c5f1e;
+  --color-leaf-tint: #dfeed6;
+  --color-brick: #a3282c;
+  --color-brick-tint: #fbe0de;
 
   --font-sans: 'Schibsted Grotesk Variable', 'Noto Naskh Arabic Variable', system-ui, sans-serif;
   --font-display: 'Schibsted Grotesk Variable', 'Noto Nastaliq Urdu', system-ui, sans-serif;
@@ -34,9 +46,9 @@
   body::before {
     content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
     background:
-      radial-gradient(60rem 42rem at 88% -8%, #ffe3ae 0%, transparent 62%),
-      radial-gradient(56rem 48rem at 2% 30%, #cdc1fa 0%, transparent 60%),
-      radial-gradient(50rem 40rem at 78% 104%, #d9d3fb 0%, transparent 62%),
+      radial-gradient(64rem 44rem at 92% -10%, var(--light-1) 0%, transparent 65%),
+      radial-gradient(52rem 44rem at -4% 38%, var(--light-2) 0%, transparent 62%),
+      radial-gradient(48rem 36rem at 80% 108%, var(--light-3) 0%, transparent 62%),
       var(--color-paper);
   }
   [dir='rtl'] body::before { transform: scaleX(-1); }
@@ -44,7 +56,7 @@
   html[lang='ur'] body { line-height: 1.8; }
   h1, h2 { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.025em; text-wrap: balance; }
   html[lang='ur'] :is(h1, h2) { letter-spacing: 0; line-height: 1.9 !important; font-weight: 600; }
-  :focus-visible { outline: 2px solid var(--color-indigo); outline-offset: 2px; }
+  :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
   button { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
   dialog { color: inherit; }
@@ -57,27 +69,27 @@
     backdrop-filter: blur(24px) saturate(1.7);
     border: 1px solid rgb(255 255 255 / 0.75);
     /* A lit top edge, then a shadow tinted by the room rather than grey. */
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.95), 0 1px 2px rgb(57 44 124 / 0.06), 0 20px 44px -20px rgb(57 44 124 / 0.32);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.95), 0 1px 2px rgb(var(--shade) / 0.06), 0 20px 44px -20px rgb(var(--shade) / 0.32);
   }
   .pane {
     background: linear-gradient(160deg, rgb(255 255 255 / 0.8), rgb(255 255 255 / 0.56));
     border: 1px solid rgb(255 255 255 / 0.85);
     border-radius: 1.5rem;
     overflow: hidden;
-    box-shadow: inset 0 1px 0 #fff, 0 14px 34px -24px rgb(57 44 124 / 0.4);
+    box-shadow: inset 0 1px 0 #fff, 0 14px 34px -24px rgb(var(--shade) / 0.4);
   }
   .pane :focus-visible { outline-offset: -2px; }
   .control {
     width: 100%; min-height: 2.875rem; padding: 0.45rem 0.95rem; background-color: rgb(255 255 255 / 0.72);
-    border: 1px solid rgb(133 125 149 / 0.9); border-radius: 0.95rem; font-size: 1rem;
+    border: 1px solid var(--color-rule-strong); border-radius: 0.95rem; font-size: 1rem;
     transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s;
   }
   .control:hover { background-color: #fff; }
-  .control:focus { background-color: #fff; border-color: var(--color-indigo); box-shadow: 0 0 0 4px rgb(74 58 155 / 0.16); outline: none; }
+  .control:focus { background-color: #fff; border-color: var(--color-brand); box-shadow: 0 0 0 4px rgb(var(--shade) / 0.16); outline: none; }
   .control:disabled { background-color: rgb(255 255 255 / 0.35); color: var(--color-soft); }
 
   dialog[open] { animation: arrive 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); }
-  dialog::backdrop { background: rgb(31 24 54 / 0.34); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  dialog::backdrop { background: rgb(var(--line) / 0.38); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 
   /* Names keep their own direction but line up with the page, so an English name in an Urdu list stays on the right. */
   [dir='rtl'] :is(bdi, [dir='auto']) { text-align: right; }

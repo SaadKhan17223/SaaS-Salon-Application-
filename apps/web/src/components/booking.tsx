@@ -117,8 +117,8 @@ export function BookingPage() {
               <ul className="pane divide-y divide-rule overflow-hidden">
                 {salon.services.filter((s) => (s.category ? label(s.category) : '') === g).map((s) => (
                   <li key={s.id}>
-                    <label className="flex w-full cursor-pointer items-center gap-4 px-5 py-4 transition-colors hover:bg-white/70 has-checked:bg-lilac/70">
-                      <input type="checkbox" className="size-6 shrink-0 accent-indigo" checked={picked.includes(s.id)} disabled={!picked.includes(s.id) && picked.length >= MAX_SERVICES} onChange={() => toggle(s.id)} />
+                    <label className="flex w-full cursor-pointer items-center gap-4 px-5 py-4 transition-colors hover:bg-white/70 has-checked:bg-brand-tint/70">
+                      <input type="checkbox" className="size-6 shrink-0 accent-brand" checked={picked.includes(s.id)} disabled={!picked.includes(s.id) && picked.length >= MAX_SERVICES} onChange={() => toggle(s.id)} />
                       <span className="min-w-0 flex-1"><bdi className="block text-lg font-medium">{label(s)}</bdi>{s.description && <span className="block text-soft" dir="auto">{s.description}</span>}<span className="text-soft">{duration(s.durationMin)}</span></span>
                       <span className="shrink-0 font-semibold">{money(s.priceMinor, s.currency)}</span>
                     </label>
@@ -165,7 +165,7 @@ export function BookingPage() {
           <fieldset>
             <legend className="mb-3 text-xl font-semibold">{t('book.with')}</legend>
             <div className="flex flex-wrap gap-2">
-              {[{ id: '', name: t('book.anyone') }, ...people].map((p) => <label key={p.id} className={cx('flex min-h-11 cursor-pointer items-center rounded-full border px-5 transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-indigo', staffId === p.id ? 'border-indigo bg-indigo font-semibold text-white' : 'border-white bg-white/70 shadow-[inset_0_0_0_1px_rgb(36_29_59/0.12)] hover:bg-white')}><input type="radio" name="staff" className="sr-only" checked={staffId === p.id} onChange={() => setStaff(p.id)} /><bdi>{p.name}</bdi></label>)}
+              {[{ id: '', name: t('book.anyone') }, ...people].map((p) => <label key={p.id} className={cx('flex min-h-11 cursor-pointer items-center rounded-full border px-5 transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand', staffId === p.id ? 'border-brand bg-brand font-semibold text-white' : 'border-white bg-white/70 shadow-[inset_0_0_0_1px_rgb(var(--line)/0.12)] hover:bg-white')}><input type="radio" name="staff" className="sr-only" checked={staffId === p.id} onChange={() => setStaff(p.id)} /><bdi>{p.name}</bdi></label>)}
             </div>
           </fieldset>
           ) : <Notice tone="info">{t('book.split')}</Notice>}

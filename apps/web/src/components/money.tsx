@@ -135,7 +135,7 @@ export function Bill({ a, onPay }: { a: Appointment; onPay: () => void }) {
         </form>
       )}
       <Problem error={go.error} />
-      {m.payments.length > 0 && !refund && <a href={`/receipt#${m.receipt}`} target="_blank" rel="noreferrer" className="w-fit font-semibold text-indigo underline">{t('pay.receipt')}</a>}
+      {m.payments.length > 0 && !refund && <a href={`/receipt#${m.receipt}`} target="_blank" rel="noreferrer" className="w-fit font-semibold text-brand underline">{t('pay.receipt')}</a>}
     </section>
   );
 }
@@ -228,13 +228,13 @@ function DayBars({ days, from, to, currency }: { days: Report['days']; from: str
           const h = (Math.abs(d.netMinor) / (high - low)) * 100;
           return (
             <button key={d.date} type="button" tabIndex={d.netMinor ? 0 : -1} aria-label={`${label(d.date)}, ${money(d.netMinor, currency)}`} onMouseEnter={() => setOn(i)} onFocus={() => setOn(i)} onClick={() => setOn(i)} className="relative min-w-0 flex-1">
-              {d.netMinor !== 0 && <span className={cx('absolute inset-x-0 mx-auto max-w-10 transition-colors', d.netMinor > 0 ? 'rounded-t' : 'rounded-b', on === i ? 'bg-indigo-deep' : 'bg-indigo/85')} style={d.netMinor > 0 ? { height: `${h}%`, bottom: `${100 - zero}%` } : { height: `${h}%`, top: `${zero}%` }} />}
+              {d.netMinor !== 0 && <span className={cx('absolute inset-x-0 mx-auto max-w-10 transition-colors', d.netMinor > 0 ? 'rounded-t' : 'rounded-b', on === i ? 'bg-brand-deep' : 'bg-brand/85')} style={d.netMinor > 0 ? { height: `${h}%`, bottom: `${100 - zero}%` } : { height: `${h}%`, top: `${zero}%` }} />}
             </button>
           );
         })}
       </div>
       <div aria-hidden className="mt-1.5 flex justify-between text-sm text-soft"><span>{label(all[0]!.date)}</span>{span > 1 && <span>{label(all.at(-1)!.date)}</span>}</div>
-      <details className="mt-3"><summary className="cursor-pointer text-indigo">{t('rep.table')}</summary><ul className="mt-2 max-h-60 overflow-y-auto">{all.filter((d) => d.netMinor).map((d) => <li key={d.date} className="flex justify-between border-b border-rule py-1"><span>{label(d.date)}</span><span>{money(d.netMinor, currency)}</span></li>)}</ul></details>
+      <details className="mt-3"><summary className="cursor-pointer text-brand">{t('rep.table')}</summary><ul className="mt-2 max-h-60 overflow-y-auto">{all.filter((d) => d.netMinor).map((d) => <li key={d.date} className="flex justify-between border-b border-rule py-1"><span>{label(d.date)}</span><span>{money(d.netMinor, currency)}</span></li>)}</ul></details>
     </figure>
   );
 }
@@ -247,7 +247,7 @@ function Ranked({ title, rows, format }: { title: string; rows: { name: string; 
       <h2 className="mb-3 text-xl">{title}</h2>
       {!rows.length ? <p className="text-soft">{t('cust.never')}</p> : (
         <ul className="pane grid gap-3 px-5 py-4">
-          {rows.map((r) => <li key={r.name}><div className="flex justify-between gap-3"><span className="min-w-0 truncate"><bdi>{r.name}</bdi>{r.note && <span className="text-soft"> {r.note}</span>}</span><strong className="shrink-0">{format(r.value)}</strong></div><div aria-hidden className="mt-1 h-1.5 rounded-full bg-indigo/10"><div className="h-full rounded-full bg-indigo/85" style={{ width: `${Math.max(0, (r.value / top) * 100)}%` }} /></div></li>)}
+          {rows.map((r) => <li key={r.name}><div className="flex justify-between gap-3"><span className="min-w-0 truncate"><bdi>{r.name}</bdi>{r.note && <span className="text-soft"> {r.note}</span>}</span><strong className="shrink-0">{format(r.value)}</strong></div><div aria-hidden className="mt-1 h-1.5 rounded-full bg-brand/10"><div className="h-full rounded-full bg-brand/85" style={{ width: `${Math.max(0, (r.value / top) * 100)}%` }} /></div></li>)}
         </ul>
       )}
     </section>
@@ -291,7 +291,7 @@ export function ReportsPage() {
           </div>
           <section className="mt-9">
             <h2 className="mb-3 text-xl">{t('rep.download')}</h2>
-            <div className="flex flex-wrap gap-2">{(['payments', 'appointments', 'commission'] as const).map((x) => <a key={x} download href={`/api/v1${base}/reports/export?${r.query}&type=${x}`} className="inline-flex min-h-11 items-center rounded-full border border-white bg-white/65 px-5 font-semibold shadow-[inset_0_0_0_1px_rgb(36_29_59/0.12)] hover:bg-white">{t(`rep.csv.${x}`)}</a>)}<Button look="quiet" onClick={() => print()}>{t('rep.print')}</Button></div>
+            <div className="flex flex-wrap gap-2">{(['payments', 'appointments', 'commission'] as const).map((x) => <a key={x} download href={`/api/v1${base}/reports/export?${r.query}&type=${x}`} className="inline-flex min-h-11 items-center rounded-full border border-white bg-white/65 px-5 font-semibold shadow-[inset_0_0_0_1px_rgb(var(--line)/0.12)] hover:bg-white">{t(`rep.csv.${x}`)}</a>)}<Button look="quiet" onClick={() => print()}>{t('rep.print')}</Button></div>
           </section>
           </More>
         </div>

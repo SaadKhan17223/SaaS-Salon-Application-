@@ -63,7 +63,7 @@ export function TodayPage() {
     return (front || a.status === 'CHECKED_IN') && <Button look={a.status === 'CHECKED_IN' ? 'primary' : 'quiet'} busy={busy === a.id} onClick={() => act.run(a.id, () => setStatus(a, 'IN_PROGRESS'))}>{t('visit.start')}</Button>;
   };
   const badge = (n: number, tone: string) => <span className={cx('grid size-12 place-items-center rounded-2xl text-xl font-semibold', tone)}><Ltr>{n}</Ltr></span>;
-  const visit = (a: Appointment, tone = 'bg-lilac text-indigo-deep') => {
+  const visit = (a: Appointment, tone = 'bg-brand-tint text-brand-deep') => {
     const n = numberOf(a.id);
     return <Row key={a.id} lead={n ? badge(n, tone) : <span className="font-semibold">{time(a.startsAt, zone)}</span>} name={a.customer.name} note={late(a) && <span className="font-medium text-brick">{t('today.late')}</span>} onOpen={() => setOpen({ id: a.id })} action={next(a)}>{what(a)}</Row>;
   };
@@ -91,7 +91,7 @@ export function TodayPage() {
                 const soon = e.estimatedStart && new Date(e.estimatedStart).getTime() < Date.now() + 60_000;
                 const mine = front || !e.staff || e.staff.id === staffId;
                 return (
-                  <Row key={e.id} lead={badge(e.number, 'bg-lilac text-indigo-deep')} name={e.customer.name} onOpen={front ? () => setEntry(e) : undefined}
+                  <Row key={e.id} lead={badge(e.number, 'bg-brand-tint text-brand-deep')} name={e.customer.name} onOpen={front ? () => setEntry(e) : undefined}
                     note={e.status === 'PAUSED' ? t('queue.PAUSED') : soon ? <span className="font-medium text-leaf">{t('queue.now')}</span> : e.estimatedStart ? t('queue.about', { time: time(e.estimatedStart, zone) }) : <span className="text-brick">{t('queue.notToday')}</span>}
                     action={mine && <Button busy={busy === e.id} onClick={() => act.run(e.id, () => api(`${base}/queue/${e.id}`, { body: { action: 'start' } }))}>{t('visit.start')}</Button>}>
                     <Names list={e.services.map((s) => (locale === 'ur' && s.nameUr) || s.name)} />{e.staff && <span className="block"><bdi>{e.staff.name}</bdi></span>}
@@ -151,7 +151,7 @@ function QueueDialog({ entry: e, onClose }: { entry: Entry; onClose: () => void 
     <Dialog title={`${e.number}, ${e.customer.name}`} onClose={onClose}>
       {!action ? (
         <div className="grid gap-4">
-          {e.customer.phone && <a href={`tel:${e.customer.phone}`} className="-mt-3 text-indigo underline"><Ltr>{e.customer.phone}</Ltr></a>}
+          {e.customer.phone && <a href={`tel:${e.customer.phone}`} className="-mt-3 text-brand underline"><Ltr>{e.customer.phone}</Ltr></a>}
           {e.notes && <p dir="auto" className="rounded-2xl bg-gold-tint px-4 py-2.5">{e.notes}</p>}
           {e.lastReason && <p className="text-soft" dir="auto">{e.lastReason.reason}</p>}
           <Problem error={go.error} />
