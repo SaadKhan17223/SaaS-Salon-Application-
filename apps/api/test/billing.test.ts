@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { subscriptionAccess } from '@salon/contracts';
 import { codeAt, matchStep, STEP_MS } from '../src/admin/totp';
@@ -98,6 +98,20 @@ describe('subscription', () => {
     const after = await sub(s);
     expect(after.subscription.currentPeriodEnd).toBe('2027-03-08T10:00:00.000Z');
     expect(after.invoices).toHaveLength(2);
+  });
+  it('does not bill early when a second run works from an outdated list', async () => {
+    const s = await salon();
+    await buy(s, plans.month);
+    h.clock.set('2027-02-08T09:00:00Z');
+    // The second run made its list before the first one renewed the plan.
+    const list = h.db.subscription.findMany.bind(h.db.subscription);
+    const stale = await list({ where: { businessId: s.id }, select: { businessId: true } });
+    await daily();
+    const spy = vi.spyOn(h.db.subscription, 'findMany').mockResolvedValueOnce(stale as never);
+    await daily();
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+    expect((await sub(s)).invoices.map((i: { status: string }) => i.status)).toEqual(['PAID', 'PAID']);
   });
   it('goes from failed payment to grace to closed, and keeps data throughout', async () => {
     const s = await salon();

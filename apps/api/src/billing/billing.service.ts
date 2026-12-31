@@ -221,6 +221,8 @@ export class BillingService {
       return null;
     }
     if (sub.cancelAtPeriodEnd) return null;
+    // Another run may have renewed it since the list was made. Then nothing is due yet.
+    if (sub.currentPeriodEnd.getTime() > now.getTime() + RENEW_AHEAD_DAYS * DAY) return null;
     if (state === 'grace_period' && sub.status === 'ACTIVE') {
       await tx.subscription.update({ where: { id: sub.id }, data: { status: 'GRACE_PERIOD' } });
       await this.record(tx, businessId, 'grace_started', { until: sub.graceEndsAt });
