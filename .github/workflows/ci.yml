@@ -22,6 +22,9 @@ jobs:
       API_URL: http://localhost:4000
       TRUST_PROXY_HOPS: '1'
       PORT: '4000'
+      BILLING_SANDBOX: '1'
+      CRON_SECRET: ci-only-cron-secret
+      ADMIN_SETUP_TOKEN: ci-only-admin-setup-token-ci-only
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

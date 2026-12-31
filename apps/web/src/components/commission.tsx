@@ -48,7 +48,7 @@ export function CommissionPage() {
             <ul className="mt-2 divide-y divide-rule">
               {q.data.entries.map((e) => (
                 <li key={e.id} className="flex flex-wrap justify-between gap-x-6 gap-y-1 py-2.5">
-                  <span><bdi className="font-medium">{e.service?.serviceName ?? e.reason}</bdi>, <bdi>{e.staff.name}</bdi><span className="block text-soft">{dateTime(e.createdAt, business.timezone)}{e.ruleLevel && <>, {e.ruleKind === 'PERCENT' ? <Ltr>{e.ruleValue! / 100}%</Ltr> : t('com.fixed')}, {t(`com.level.${e.ruleLevel}`)}</>}</span></span>
+                  <span><bdi className="font-medium">{e.service?.serviceName ?? e.reason}</bdi>, <bdi>{e.staff.name}</bdi><span className="block text-soft">{dateTime(e.createdAt, business.timezone)}{e.type === 'ADJUSTMENT' && e.service && <>, {t(e.reason === 'refund' ? 'com.afterRefund' : 'com.paidAgain')}</>}{e.ruleLevel && <>, {e.ruleKind === 'PERCENT' ? <Ltr>{e.ruleValue! / 100}%</Ltr> : t('com.fixed')}, {t(`com.level.${e.ruleLevel}`)}</>}</span></span>
                   <span className="font-semibold">{e.type === 'ADJUSTMENT' ? signed(e.amountMinor, e.currency) : money(e.amountMinor, e.currency)}</span>
                 </li>
               ))}

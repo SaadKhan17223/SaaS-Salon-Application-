@@ -17,7 +17,7 @@ export class Clock {
 }
 
 /** A link made for one purpose never opens another. */
-type LinkKind = 'booking' | 'queue';
+type LinkKind = 'booking' | 'queue' | 'receipt';
 
 /**
  * Guests manage a booking through a signed link instead of an account. The token is derived,

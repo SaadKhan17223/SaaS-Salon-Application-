@@ -21,7 +21,12 @@ Read `docs/SPEC.md` for requirements and `docs/STATUS.md` for what exists. Do no
 ## Trials and subscriptions
 - `Entitlements` is the only place that decides access. Never add a second check elsewhere.
 - `trials` and other history tables reject updates in the database. An extension is a new `trial_adjustments` row.
-- Keep SaaS billing tables separate from salon customer payments.
+- Keep SaaS billing tables separate from salon customer payments. Salons can read their billing rows but never write them.
+- Plan prices never change in place: add a `PlanVersion`. A paid invoice, not a button, extends a subscription.
+
+## Payments
+- `salon_payments` and `refunds` are append-only. Every write needs an `Idempotency-Key`, locks the appointment and calls `settle`, the only place that creates automatic commission.
+- Reports are computed from payments and appointments. Do not store totals.
 
 ## Queue and commission
 - A queue entry becomes an appointment when started. Staff time and commission always come from the appointment.
@@ -29,11 +34,12 @@ Read `docs/SPEC.md` for requirements and `docs/STATUS.md` for what exists. Do no
 - `commission_entries` is append-only. Correct it with an `ADJUSTMENT` row and a reason.
 
 ## Deployment
+- `BILLING_SANDBOX=1` lets anyone mark a plan as paid. Preview only.
 - `vercel.json` runs the web app and API as two services in one project. `MIGRATE_ON_DEPLOY=1` and `DEMO_MODE=1` are for the preview, never for real customers.
 
 ## Money and text
 - Integer minor units plus currency code. Parse and format with `parseMoney` and `formatMoney`.
-- All interface text lives in `packages/i18n`, in both languages. Errors are keyed `error.<API code>`.
+- All interface text lives in `packages/i18n`, in both languages. Errors are keyed `error.<API code>`. The one exception is `/admin`, the platform team's own tool, which is English only.
 - Use logical CSS (`ms-`, `pe-`, `start-`, `text-start`). Wrap names in `<bdi>` and phone numbers or codes in `<Ltr>`. Check every screen in Urdu.
 
 ## Look and feel

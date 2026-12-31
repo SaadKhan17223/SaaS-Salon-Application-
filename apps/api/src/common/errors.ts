@@ -34,6 +34,7 @@ export class ErrorFilter implements ExceptionFilter {
     else if (isOverlap(e)) [status, code] = [409, 'SLOT_TAKEN'];
     else if (e instanceof ThrottlerException) [status, code] = [429, 'RATE_LIMITED'];
     else if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') [status, code] = [409, 'ALREADY_EXISTS'];
+    else if (e instanceof SyntaxError) [status, code] = [400, 'BAD_REQUEST'];
     else if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2003') [status, code] = [409, 'REFERENCE_INVALID'];
     else if (e instanceof HttpException) {
       status = e.getStatus();

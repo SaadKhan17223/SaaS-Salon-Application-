@@ -8,6 +8,7 @@ import { AppError, notFound } from '../common/errors';
 import { WorkspaceGuard } from '../common/guards';
 import { Can, Doc, IdPipe, Public, Ws, zod, type Workspace } from '../common/http';
 import { BookingLinks } from '../common/support';
+import { Entitlements } from '../tenancy/entitlements';
 import { Live } from './live';
 import { QueueService } from './queue.service';
 
@@ -22,6 +23,7 @@ export class QueueController {
     private readonly live: Live,
     private readonly links: BookingLinks,
     private readonly queue: QueueService,
+    private readonly entitlements: Entitlements,
   ) {}
 
   @Sse('live') @Can('appointments.read', 'appointments.own') @Doc('Signals that something changed. Reload the current state on every message')
@@ -42,6 +44,7 @@ export class QueueController {
 
   @Post('queue') @Can('appointments.write') @Doc('Add a walk-in to the queue and give a number', QueueAddInput)
   async add(@Ws() ws: Workspace, @Body(zod(QueueAddInput)) input: z.output<typeof QueueAddInput>) {
+    await this.entitlements.assertRoom(ws.business, ws.access, 'bookings');
     const e = await this.queue.add(ws.business, input, actorOf(ws));
     return { id: e.id, number: e.number, token: this.links.create(ws.businessId, e.id, 'queue') };
   }

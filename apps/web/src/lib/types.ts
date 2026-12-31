@@ -1,4 +1,4 @@
-import type { AccessState, AppointmentStatus, Interval, Permission, Role } from '@salon/contracts';
+import type { AccessState, AppointmentStatus, Interval, PaymentMethod, Permission, Role } from '@salon/contracts';
 import type { Locale } from '@salon/i18n';
 
 export interface Me {
@@ -9,6 +9,7 @@ export interface Workspace {
   business: {
     id: string; name: string; slug: string; country: string; timezone: string; currency: string; locale: Locale; status: string;
     autoConfirm: boolean; slotStepMin: number; minLeadMin: number; maxAdvanceDays: number; cancelWindowMin: number;
+    paymentMethods: PaymentMethod[]; commissionBasis: 'BEFORE_DISCOUNT' | 'AFTER_DISCOUNT'; commissionRefunds: boolean;
   };
   branches: { id: string; name: string }[];
   role: Role;

@@ -8,6 +8,8 @@ import { WorkspaceGuard } from '../common/guards';
 import { Can, Doc, IdPipe, Ws, zod, type Workspace } from '../common/http';
 import { Clock } from '../common/support';
 import { dayRange, localDate } from '../common/time';
+import { Notifier } from '../notifications/notifications';
+import { Entitlements } from '../tenancy/entitlements';
 import { Scheduler } from '../scheduling/scheduler';
 import { AppointmentsService, type Actor } from './appointments.service';
 
@@ -23,6 +25,8 @@ export class AppointmentsController {
     private readonly clock: Clock,
     private readonly scheduler: Scheduler,
     private readonly appointments: AppointmentsService,
+    private readonly entitlements: Entitlements,
+    private readonly notifier: Notifier,
   ) {}
 
   /** Staff without the wider permission only ever see their own work, and no contact details. */
@@ -42,12 +46,11 @@ export class AppointmentsController {
     const startsAt = dayRange(ws.business.timezone, today, today);
     const { where, include, omit } = this.scope(ws);
     return this.db.tenant(ws.businessId, async (tx) => {
-      const groups = await tx.appointment.groupBy({ by: ['status'], where: { ...where, startsAt }, _count: true, _sum: { priceMinor: true } });
+      const groups = await tx.appointment.groupBy({ by: ['status'], where: { ...where, startsAt }, _count: true });
       return {
         date: today,
         counts: Object.fromEntries(groups.map((g) => [g.status, g._count])),
-        // Value of finished services at list price. Payments arrive in phase 6; this is not cash received.
-        completedValueMinor: groups.find((g) => g.status === 'COMPLETED')?._sum.priceMinor ?? 0,
+        receivedMinor: ((await tx.salonPayment.aggregate({ where: { businessId: ws.businessId, createdAt: startsAt }, _sum: { amountMinor: true } }))._sum.amountMinor ?? 0) - ((await tx.refund.aggregate({ where: { businessId: ws.businessId, createdAt: startsAt }, _sum: { amountMinor: true } }))._sum.amountMinor ?? 0),
         customers: await tx.customer.count({ where: { businessId: ws.businessId } }),
         next: await tx.appointment.findMany({
           where: { ...where, status: { in: ['PENDING_CONFIRMATION', 'CONFIRMED', 'CHECKED_IN', 'IN_PROGRESS'] }, endsAt: { gt: this.clock.now() } },
@@ -108,9 +111,10 @@ export class AppointmentsController {
   }
 
   @Post('appointments') @Can('appointments.write') @Doc('Book for a customer. Send Idempotency-Key to make retries safe', CreateAppointmentInput)
-  create(@Ws() ws: Workspace, @Body(zod(CreateAppointmentInput)) input: z.output<typeof CreateAppointmentInput>, @Headers('idempotency-key') key?: string) {
+  async create(@Ws() ws: Workspace, @Body(zod(CreateAppointmentInput)) input: z.output<typeof CreateAppointmentInput>, @Headers('idempotency-key') key?: string) {
     const startsAt = new Date(input.startsAt);
     if (startsAt.getTime() < this.clock.now().getTime() - 5 * MINUTE) throw new AppError(400, 'SLOT_PAST');
+    await this.entitlements.assertRoom(ws.business, ws.access, 'bookings');
     return this.appointments.book(ws.business, {
       ...input,
       startsAt,
@@ -118,12 +122,14 @@ export class AppointmentsController {
       status: 'CONFIRMED',
       actor: actorOf(ws),
       customer: this.customer(ws, input.customerId),
+      then: (tx, a) => this.assigned(tx, ws, a.id),
       idempotency: key ? { key: key.slice(0, 100), body: input } : undefined,
     });
   }
 
   @Post('walk-ins') @Can('appointments.write') @Doc('Seat a customer now, already checked in', WalkInInput)
-  walkIn(@Ws() ws: Workspace, @Body(zod(WalkInInput)) input: z.output<typeof WalkInInput>, @Headers('idempotency-key') key?: string) {
+  async walkIn(@Ws() ws: Workspace, @Body(zod(WalkInInput)) input: z.output<typeof WalkInInput>, @Headers('idempotency-key') key?: string) {
+    await this.entitlements.assertRoom(ws.business, ws.access, 'bookings');
     return this.appointments.book(ws.business, {
       ...input,
       startsAt: new Date(Math.floor(this.clock.now().getTime() / MINUTE) * MINUTE),
@@ -131,6 +137,7 @@ export class AppointmentsController {
       status: 'CHECKED_IN',
       actor: actorOf(ws),
       customer: this.customer(ws, input.customerId),
+      then: (tx, a) => this.assigned(tx, ws, a.id),
       idempotency: key ? { key: key.slice(0, 100), body: input } : undefined,
     });
   }
@@ -157,6 +164,13 @@ export class AppointmentsController {
     await this.db.tenant(ws.businessId, async (tx) => {
       const a = await this.appointments.find(tx, ws.businessId, id);
       await this.appointments.reschedule(tx, ws.business, a, { startsAt, staff: input.staff }, actorOf(ws), input.reason);
+      await this.assigned(tx, ws, id);
     });
+  }
+
+  /** Tells the people doing the work, unless they made the change themselves. */
+  private async assigned(tx: Tx, ws: Workspace, id: string) {
+    const a = await this.appointments.find(tx, ws.businessId, id);
+    await this.notifier.notify(tx, ws.businessId, 'staff.assigned', { appointmentId: id, at: a.startsAt.toISOString() }, { staffIds: a.services.map((s) => s.staffId) }, ws.user.id);
   }
 }

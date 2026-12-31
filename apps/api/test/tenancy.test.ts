@@ -71,7 +71,7 @@ describe('trial', () => {
     h.clock.set('2027-01-05T10:00:00Z');
     await h.call('post', `${s.w}/activate`, {}, t).expect(204);
     const { body } = await h.call('get', s.w, undefined, t);
-    expect(body.access).toEqual({ state: 'trialing', trial: { startedAt: '2027-01-01T10:00:00.000Z', expiresAt: '2027-01-08T10:00:00.000Z' } });
+    expect(body.access).toMatchObject({ state: 'trialing', trial: { startedAt: '2027-01-01T10:00:00.000Z', expiresAt: '2027-01-08T10:00:00.000Z' } });
 
     h.clock.set('2027-01-08T09:59:59.999Z');
     await h.call('get', `${s.w}/customers`, undefined, t).expect(200);
@@ -94,7 +94,7 @@ describe('trial', () => {
     const phone = '03451112233';
     await h.salon({ business: { phone } });
     const second = await h.salon({ business: { phone: '+92 345 1112233' } });
-    expect((await h.call('get', second.w, undefined, { token: second.token })).body.access).toEqual({ state: 'expired', trial: null });
+    expect((await h.call('get', second.w, undefined, { token: second.token })).body.access).toMatchObject({ state: 'expired', trial: null });
   });
   it('cannot be rewritten in the database; an extension is a new record', async () => {
     h.clock.set('2027-01-01T10:00:00Z');

@@ -11,6 +11,9 @@ export const PERMISSIONS = [
   'staff.write',
   'members.manage',
   'queue.prioritize',
+  'payments.write',
+  'payments.refund',
+  'reports.read',
   'commission.manage',
   'commission.own',
   'settings.write',
@@ -28,13 +31,16 @@ export const MANAGER_GRANTABLE: Permission[] = [
   'catalog.write',
   'staff.write',
   'queue.prioritize',
+  'payments.write',
+  'payments.refund',
+  'reports.read',
   'commission.manage',
   'settings.write',
 ];
 
 const BY_ROLE: Record<Exclude<Role, 'MANAGER'>, readonly Permission[]> = {
   OWNER: PERMISSIONS,
-  RECEPTIONIST: ['appointments.read', 'appointments.write', 'customers.read', 'customers.write', 'queue.prioritize'],
+  RECEPTIONIST: ['appointments.read', 'appointments.write', 'customers.read', 'customers.write', 'queue.prioritize', 'payments.write'],
   STAFF: ['appointments.own', 'commission.own'],
 };
 
@@ -43,5 +49,6 @@ export function permissionsFor(role: Role, granted: readonly string[] = []): Per
   return [...BY_ROLE[role]];
 }
 
-/** Workspace access as the backend sees it. Paid states arrive with subscriptions in phase 7. */
-export type AccessState = 'draft' | 'trialing' | 'expired' | 'suspended';
+/** Workspace access as the backend sees it. */
+export type AccessState = 'draft' | 'trialing' | 'active' | 'past_due' | 'grace_period' | 'cancelled' | 'expired' | 'suspended';
+export const WORKING_STATES: AccessState[] = ['trialing', 'active', 'past_due', 'grace_period'];

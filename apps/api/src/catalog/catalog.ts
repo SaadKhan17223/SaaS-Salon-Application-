@@ -7,6 +7,7 @@ import { AppError, notFound } from '../common/errors';
 import { WorkspaceGuard } from '../common/guards';
 import { Can, Doc, During, IdPipe, Ws, zod, type Workspace } from '../common/http';
 import { audit, Clock } from '../common/support';
+import { Entitlements } from '../tenancy/entitlements';
 
 type ServiceIn = z.output<typeof ServiceInput>;
 type StaffIn = z.output<typeof StaffInput>;
@@ -71,6 +72,7 @@ export class StaffController {
   constructor(
     private readonly db: Db,
     private readonly clock: Clock,
+    private readonly entitlements: Entitlements,
   ) {}
 
   @Get() @Can('staff.write', 'appointments.read') @During('setup') @Doc('Staff with assigned services and weekly schedule')
@@ -91,8 +93,9 @@ export class StaffController {
   }
 
   @Post() @Can('staff.write') @During('setup') @Doc('Add a staff member. Shifts start as the opening hours', StaffInput)
-  create(@Ws() ws: Workspace, @Body(zod(StaffInput)) { serviceIds, ...input }: StaffIn) {
+  async create(@Ws() ws: Workspace, @Body(zod(StaffInput)) { serviceIds, ...input }: StaffIn) {
     const { businessId } = ws;
+    if (input.active) await this.entitlements.assertRoom(ws.business, ws.access, 'staff');
     return this.db.tenant(businessId, async (tx) => {
       const branch = await tx.branch.findFirstOrThrow({ where: { businessId }, orderBy: { createdAt: 'asc' }, include: { hours: true } });
       const s = await tx.staffProfile.create({ data: { ...input, businessId, branchId: branch.id } });
@@ -105,7 +108,9 @@ export class StaffController {
   }
 
   @Put(':id') @Can('staff.write') @During('setup') @Doc('Update a staff member', StaffInput)
-  update(@Ws() ws: Workspace, @Param('id', IdPipe) id: string, @Body(zod(StaffInput)) { serviceIds, ...input }: StaffIn) {
+  async update(@Ws() ws: Workspace, @Param('id', IdPipe) id: string, @Body(zod(StaffInput)) { serviceIds, ...input }: StaffIn) {
+    const returning = input.active && (await this.db.tenant(ws.businessId, (tx) => tx.staffProfile.count({ where: { id, businessId: ws.businessId, active: false } })));
+    if (returning) await this.entitlements.assertRoom(ws.business, ws.access, 'staff');
     return this.db.tenant(ws.businessId, async (tx) => {
       const before = await this.find(tx, ws.businessId, id);
       if (before.active && !input.active) {

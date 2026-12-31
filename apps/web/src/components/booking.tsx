@@ -10,7 +10,7 @@ import { useI18n } from '@/lib/i18n';
 import type { Slot } from '@/lib/types';
 import { useFragment } from './account';
 import { localDate, TimeGrid } from './appointments';
-import { Button, cx, Input, LanguageSwitch, LinkButton, Loading, Ltr, Names, Notice, Problem, Status, str, useAction, values } from './ui';
+import { Button, Check, cx, Input, LanguageSwitch, LinkButton, Loading, Ltr, Names, Notice, Problem, Status, str, useAction, values } from './ui';
 
 interface Salon {
   name: string; locale: Locale; timezone: string; phone: string; maxAdvanceDays: number; cancelWindowMin: number; autoConfirm: boolean;
@@ -78,7 +78,7 @@ export function BookingPage() {
   useEffect(() => { key.current = crypto.randomUUID(); }, [param, startsAt]);
   const lastBody = useRef('');
   const book = useAction(async (f: FormData) => {
-    const body = { services: chosen, startsAt, name: str(f, 'name'), phone: str(f, 'phone'), email: str(f, 'email') || null, notes: str(f, 'notes') };
+    const body = { services: chosen, startsAt, name: str(f, 'name'), phone: str(f, 'phone'), email: str(f, 'email') || null, emailReminder: f.has('emailReminder'), notes: str(f, 'notes') };
     const sent = JSON.stringify(body);
     if (lastBody.current && lastBody.current !== sent) key.current = crypto.randomUUID();
     lastBody.current = sent;
@@ -164,6 +164,7 @@ export function BookingPage() {
             <Input label={t('book.name')} name="name" autoComplete="name" maxLength={120} />
             <Input label={t('book.phone')} name="phone" type="tel" autoComplete="tel" />
             <Input label={t('book.email')} name="email" type="email" autoComplete="email" optional />
+            <Check name="emailReminder" label={t('book.reminder')} />
             <Input label={t('book.note')} name="notes" optional maxLength={500} />
             <p className="text-soft">{t('book.policy', { time: duration(salon.cancelWindowMin) })}</p>
             <Problem error={book.error} />

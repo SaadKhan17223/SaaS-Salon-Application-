@@ -168,7 +168,7 @@ describe('front desk', () => {
     expect(body.summary).toMatchObject({ visits: 1, valueMinor: 150000, preferredStaff: 'Staff 1' });
     expect(body.consents).toEqual({ WHATSAPP: true });
     const { body: today } = await h.call('get', `${s.w}/overview`, undefined, t).expect(200);
-    expect(today).toMatchObject({ date: '2027-01-11', counts: { COMPLETED: 1 }, completedValueMinor: 150000 });
+    expect(today).toMatchObject({ date: '2027-01-11', counts: { COMPLETED: 1 }, receivedMinor: 0 });
   });
 });
 

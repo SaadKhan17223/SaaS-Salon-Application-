@@ -4,11 +4,13 @@ import { Throttle } from '@nestjs/throttler';
 import type { z } from 'zod';
 import { AvailabilityQuery, MoveAvailabilityQuery, normalizePhone, PublicBookingInput, PublicCancelInput, PublicRescheduleInput } from '@salon/contracts';
 import type { Business } from '@salon/database';
-import { AppointmentsService } from '../appointments/appointments.service';
+import { AppointmentsService, type Booked } from '../appointments/appointments.service';
 import { Db, type Tx } from '../common/db';
 import { AppError, notFound } from '../common/errors';
 import { Doc, Public, zod } from '../common/http';
 import { BookingLinks, Clock } from '../common/support';
+import { messages } from '../identity/mail-text';
+import { Notifier, Outbox } from '../notifications/notifications';
 import { Scheduler } from '../scheduling/scheduler';
 import { Entitlements } from '../tenancy/entitlements';
 
@@ -26,13 +28,15 @@ export class PublicController {
     private readonly entitlements: Entitlements,
     private readonly scheduler: Scheduler,
     private readonly appointments: AppointmentsService,
+    private readonly notifier: Notifier,
+    private readonly outbox: Outbox,
   ) {}
 
   /** A salon whose trial has ended cannot take bookings, even from a saved page. */
   private async open(slug: string): Promise<Business> {
     const business = await this.db.business.findUnique({ where: { slug } });
     if (!business || business.status === 'DRAFT') throw notFound('salon');
-    if ((await this.entitlements.access(business)).state !== 'trialing') throw new AppError(409, 'BOOKING_CLOSED');
+    if (!this.entitlements.works(await this.entitlements.access(business))) throw new AppError(409, 'BOOKING_CLOSED');
     return business;
   }
 
@@ -89,15 +93,32 @@ export class PublicController {
     if (!phone) throw new AppError(400, 'PHONE_INVALID');
     const startsAt = new Date(input.startsAt);
     this.assertBookable(b, startsAt);
+    await this.entitlements.assertRoom(b, await this.entitlements.access(b), 'bookings').catch(() => {
+      throw new AppError(409, 'BOOKING_CLOSED'); // The plan is the salon's business, not the customer's.
+    });
     const a = await this.appointments.book(b, {
       ...input,
       startsAt,
       source: 'ONLINE',
       status: b.autoConfirm ? 'CONFIRMED' : 'PENDING_CONFIRMATION',
       actor: { ...GUEST, name: input.name },
-      customer: (tx) => this.guest(tx, b.id, { name: input.name, phone, email: input.email ?? null }),
+      customer: async (tx) => {
+        const id = await this.guest(tx, b.id, { name: input.name, phone, email: input.email ?? null });
+        if (input.email && input.emailReminder) await tx.customerConsent.create({ data: { businessId: b.id, customerId: id, channel: 'EMAIL', granted: true, source: 'online_booking' } });
+        return id;
+      },
+      then: async (tx, made) => {
+        const lines = await tx.appointmentService.findMany({ where: { businessId: b.id, appointmentId: made.id }, orderBy: { position: 'asc' } });
+        const data = { appointmentId: made.id, at: made.startsAt.toISOString(), name: input.name };
+        await this.notifier.notify(tx, b.id, 'booking.created', data, { front: true });
+        await this.notifier.notify(tx, b.id, 'staff.assigned', data, { staffIds: lines.map((l) => l.staffId) });
+        if (!input.email) return;
+        const mail = messages(b.locale).booked({ salon: b.name, at: made.startsAt, zone: b.timezone, services: lines.map((l) => l.serviceName), link: `${process.env.WEB_ORIGIN}/booking#${this.links.create(b.id, made.id)}` }, made.status === 'PENDING_CONFIRMATION');
+        await this.outbox.add(tx, { dedupeKey: `booked:${made.id}`, to: input.email, ...mail });
+      },
       idempotency: { key: `guest:${key}`, body: input },
     });
+    if (input.email) await this.outbox.kick();
     return { reference: a.reference, status: a.status, token: this.links.create(b.id, a.id) };
   }
 
@@ -154,6 +175,7 @@ export class PublicController {
       const a = await this.appointments.find(tx, b.id, id);
       if (!this.appointments.guestCanChange(b, a)) throw new AppError(409, 'CHANGE_WINDOW_CLOSED');
       await this.appointments.setStatus(tx, a, 'CANCELLED', GUEST, input.reason);
+      await this.changed(tx, b.id, a, 'booking.cancelled', a.startsAt);
     });
   }
 
@@ -167,6 +189,14 @@ export class PublicController {
       const a = await this.appointments.find(tx, b.id, id);
       if (!this.appointments.guestCanChange(b, a)) throw new AppError(409, 'CHANGE_WINDOW_CLOSED');
       await this.appointments.reschedule(tx, b, a, { startsAt }, GUEST);
+      await this.changed(tx, b.id, a, 'booking.moved', startsAt);
     });
+  }
+
+  private async changed(tx: Tx, businessId: string, a: Booked, type: 'booking.cancelled' | 'booking.moved', at: Date) {
+    const c = await tx.customer.findUniqueOrThrow({ where: { id: a.customerId }, select: { name: true } });
+    const data = { appointmentId: a.id, at: at.toISOString(), name: c.name };
+    await this.notifier.notify(tx, businessId, type, data, { front: true });
+    await this.notifier.notify(tx, businessId, type, data, { staffIds: a.services.map((s) => s.staffId) });
   }
 }

@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { Permission } from '@salon/contracts';
+import { WORKING_STATES, type Permission } from '@salon/contracts';
 import type { Key } from '@salon/i18n';
 import { api, ApiError } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
@@ -11,6 +11,8 @@ import { useLive } from '@/lib/live';
 import type { Workspace } from '@/lib/types';
 import { useMe } from './account';
 import { Icon, type IconName } from './icons';
+import { Bell } from './notices';
+import { Subscription } from './subscription';
 import { BRAND, Button, cx, Dialog, LanguageSwitch, Loading, Problem, useAction } from './ui';
 
 const Ctx = createContext<(Workspace & { live: boolean }) | null>(null);
@@ -28,9 +30,12 @@ const NAV: NavItem[] = [
   { path: '/calendar', label: 'nav.mySchedule', icon: 'calendar', any: ['appointments.own'] },
   { path: '/queue', label: 'nav.queue', icon: 'queue', any: ['appointments.read', 'appointments.own'] },
   { path: '/customers', label: 'nav.customers', icon: 'customers', any: ['customers.read'] },
+  { path: '/payments', label: 'nav.payments', icon: 'payments', any: ['payments.write', 'reports.read'] },
   { path: '/services', label: 'nav.services', icon: 'services', any: ['catalog.write'] },
   { path: '/staff', label: 'nav.staff', icon: 'staff', any: ['staff.write'] },
   { path: '/commission', label: 'nav.commission', icon: 'commission', any: ['commission.manage', 'commission.own'] },
+  { path: '/reports', label: 'nav.reports', icon: 'reports', any: ['reports.read'] },
+  { path: '/subscription', label: 'nav.subscription', icon: 'subscription', any: ['subscription.read'] },
   { path: '/settings', label: 'nav.settings', icon: 'settings', any: ['settings.write'] },
 ];
 
@@ -49,7 +54,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     if (ws?.access.state === 'draft') router.replace('/onboarding');
   }, [q.error, ws, router]);
 
-  const live = useLive(ws?.access.state === 'trialing' ? `/w/${id}/live` : null, () => qc.invalidateQueries({ predicate: (x) => (x.queryKey[0] === 'appts' || x.queryKey[0] === 'queue') && x.queryKey[1] === id }));
+  const live = useLive(ws && WORKING_STATES.includes(ws.access.state) ? `/w/${id}/live` : null, () => qc.invalidateQueries({ predicate: (x) => ['appts', 'queue', 'notices', 'payments'].includes(String(x.queryKey[0])) && x.queryKey[1] === id }));
 
   const items = !ws ? [] : NAV.filter((n) => n.any.some((p) => ws.permissions.includes(p)) && !(n.label === 'nav.mySchedule' && ws.permissions.includes('appointments.read')));
   const root = `/app/${id}`;
@@ -61,7 +66,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   const isOn = (p: string) => (p === '' ? path === root : path.startsWith(root + p));
 
   if (!ws) return <main id="main" className="mx-auto max-w-lg p-6">{q.error ? <Problem error={q.error} retry={() => q.refetch()} /> : <Loading />}</main>;
-  const blocked = ws.access.state === 'expired' || ws.access.state === 'suspended';
+  const blocked = !WORKING_STATES.includes(ws.access.state);
   const signOut = async () => {
     await api('/auth/logout', { body: {} });
     location.assign('/login');
@@ -72,13 +77,14 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       <div className="lg:grid lg:grid-cols-[17rem_1fr]">
         <header className="flex items-center justify-between gap-3 px-5 pt-5 lg:hidden">
           <p className="truncate text-lg font-semibold"><bdi>{ws.business.name}</bdi></p>
-          <LanguageSwitch signedIn />
+          <span className="flex items-center">{!blocked && <Bell />}<LanguageSwitch signedIn /></span>
         </header>
         <aside className="hidden p-4 pe-0 lg:block">
           <div className="glass sticky top-4 flex h-[calc(100dvh-2rem)] flex-col overflow-y-auto rounded-[1.75rem] p-3 [scrollbar-width:none]">
             <div className="px-3 pb-5 pt-3"><p className="truncate text-lg font-semibold"><bdi>{ws.business.name}</bdi></p><p className="truncate text-sm text-soft">{BRAND}</p></div>
             {!blocked && (
               <nav aria-label={t('nav.menu')} className="grid gap-0.5">
+                <Bell withLabel />
                 {items.map((n) => (
                   <Link key={n.label} href={root + n.path} aria-current={isOn(n.path) ? 'page' : undefined} className={cx('flex min-h-11 items-center gap-3 rounded-2xl px-3 transition-colors', isOn(n.path) ? 'bg-indigo font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.25),0_10px_20px_-12px_rgb(57_44_124/0.9)]' : 'hover:bg-white/80')}>
                     <Icon name={n.icon} />{t(n.label)}
@@ -96,6 +102,9 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
         <div className="min-w-0">
           {ws.access.state === 'trialing' && ws.role === 'OWNER' && new Date(ws.access.trial!.expiresAt).getTime() - Date.now() < 30 * 86_400_000 && (
             <p className="mx-5 mt-4 w-fit rounded-full bg-lilac px-4 py-1.5 text-indigo-deep lg:mx-8">{t('trial.left', { date: `${dateLong(ws.access.trial!.expiresAt, ws.business.timezone)}` })}</p>
+          )}
+          {(ws.access.state === 'past_due' || ws.access.state === 'grace_period') && ws.role === 'OWNER' && !isOn('/subscription') && (
+            <p className="mx-5 mt-4 w-fit rounded-full bg-brick-tint px-4 py-1.5 text-brick lg:mx-8"><Link href={`${root}/subscription`} className="font-semibold underline">{t('sub.dueBanner')}</Link></p>
           )}
           <main id="main" className="mx-auto max-w-7xl px-5 pb-32 pt-6 lg:px-8 lg:py-8">{blocked ? <Blocked ws={ws} /> : children}</main>
         </div>
@@ -149,14 +158,17 @@ function Blocked({ ws }: { ws: Workspace }) {
   const x = useExport();
   const suspended = ws.access.state === 'suspended';
   return (
+    <div className="grid gap-10">
     <div className="glass max-w-xl rounded-[2rem] p-7 sm:p-10">
-      <h1 className="text-3xl">{t(suspended ? 'trial.suspended.title' : 'trial.expired.title')}</h1>
+      <h1 className="text-3xl">{t(suspended ? 'trial.suspended.title' : ws.access.state === 'cancelled' ? 'sub.ended.title' : 'trial.expired.title')}</h1>
       <div className="mt-4 grid gap-3 text-lg">
         {!suspended && !ws.access.trial && <p>{t('trial.none.body')}</p>}
         <p>{t('trial.expired.body')}</p>
-        <p className="text-soft">{t(owner ? 'trial.expired.next' : 'trial.expired.staff')}</p>
+        {!owner && <p className="text-soft">{t('trial.expired.staff')}</p>}
       </div>
-      {owner && <div className="mt-7 grid justify-items-start gap-4"><Problem error={x.error} /><Button busy={x.busy} onClick={() => x.run()}>{t('trial.export')}</Button></div>}
+      {owner && <div className="mt-7 grid justify-items-start gap-4"><Problem error={x.error} /><Button look="quiet" busy={x.busy} onClick={() => x.run()}>{t('trial.export')}</Button></div>}
+    </div>
+    {owner && !suspended && <Subscription />}
     </div>
   );
 }

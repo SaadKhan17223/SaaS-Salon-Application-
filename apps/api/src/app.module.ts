@@ -8,6 +8,16 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import cookieParser from 'cookie-parser';
 import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
+import { AdminAccounts, AdminAuthController } from './admin/admin-auth';
+import { AdminController } from './admin/admin.controller';
+import { SubscriptionController, WebhookController } from './billing/billing.controller';
+import { BillingService } from './billing/billing.service';
+import { CronController } from './billing/cron.controller';
+import { Providers } from './billing/providers';
+import { NotificationsController, Notifier, Outbox } from './notifications/notifications';
+import { PaymentsController, ReceiptController } from './payments/payments.controller';
+import { PaymentsService } from './payments/payments.service';
+import { ReportsController } from './reports/reports.controller';
 import { AppointmentsController } from './appointments/appointments.controller';
 import { AppointmentsService } from './appointments/appointments.service';
 import { CatalogController, StaffController } from './catalog/catalog';
@@ -24,7 +34,6 @@ import { Live } from './queue/live';
 import { PublicQueueController, QueueController } from './queue/queue.controller';
 import { QueueService } from './queue/queue.service';
 import { Scheduler } from './scheduling/scheduler';
-import { CommissionService } from './workforce/commission.service';
 import { WorkforceController } from './workforce/workforce.controller';
 import { Entitlements } from './tenancy/entitlements';
 import { BusinessesController, TenancyService, WorkspaceController } from './tenancy/tenancy';
@@ -56,6 +65,15 @@ class HealthController {
     PublicQueueController,
     WorkforceController,
     DemoController,
+    PaymentsController,
+    ReceiptController,
+    ReportsController,
+    NotificationsController,
+    SubscriptionController,
+    WebhookController,
+    CronController,
+    AdminAuthController,
+    AdminController,
   ],
   providers: [
     Db,
@@ -67,7 +85,12 @@ class HealthController {
     IdentityService,
     TenancyService,
     AppointmentsService,
-    CommissionService,
+    PaymentsService,
+    Notifier,
+    Outbox,
+    Providers,
+    BillingService,
+    AdminAccounts,
     QueueService,
     Live,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
@@ -89,7 +112,7 @@ export function configure(app: INestApplication): void {
     const started = performance.now();
     res.on('finish', () => {
       // Booking links are credentials, so they stay out of the logs.
-      const path = req.path.replace(/(\/public\/(?:bookings|queue)\/)[^/]+/, '$1:token');
+      const path = req.path.replace(/(\/public\/(?:bookings|queue|receipts)\/)[^/]+/, '$1:token');
       http.log({ requestId: req.requestId, method: req.method, path, status: res.statusCode, ms: Math.round(performance.now() - started) });
     });
     next();
@@ -100,6 +123,7 @@ export function configure(app: INestApplication): void {
 
 export async function createApp(): Promise<INestApplication> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    rawBody: true, // Webhook signatures cover the exact bytes received.
     logger: new ConsoleLogger({ json: process.env.NODE_ENV === 'production' }),
   });
   configure(app);

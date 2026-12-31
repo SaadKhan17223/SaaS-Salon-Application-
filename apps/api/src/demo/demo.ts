@@ -122,6 +122,8 @@ async function fillDays(db: Tx, d: Demo) {
     const saved = await db.appointmentService.createManyAndReturn({ data: lines.map((l) => ({ ...l, appointmentId: a.id })) });
     await db.appointmentEvent.create({ data: { businessId, appointmentId: a.id, type: 'created', toStatus: status, actorKind: 'SYSTEM', actorName: 'Demo data' } });
     if (status !== 'COMPLETED') continue;
+    const owner = await db.membership.findFirstOrThrow({ where: { businessId, role: 'OWNER' }, include: { user: true } });
+    await db.salonPayment.create({ data: { businessId, appointmentId: a.id, method: i % 2 ? 'CARD' : 'CASH', amountMinor: a.priceMinor, currency: d.currency, actorId: owner.userId, actorName: owner.user.name } });
     await db.commissionEntry.createMany({
       data: saved.flatMap((s) => {
         const r = findCommissionRule(rules, s.staffId, s.serviceId);
@@ -146,6 +148,17 @@ export async function prepareDemo(tx: Tx, passwordHash: string): Promise<{ slug:
   for (const d of demos) {
     if (!(await tx.business.findUnique({ where: { slug: d.slug } }))) await create(tx, d, passwordHash);
     await fillDays(tx, d);
+  }
+  if (!(await tx.plan.count())) {
+    // Placeholder prices, so the subscription screens can be tried. Real plans are set by an administrator.
+    for (const [i, [name, nameUr, maxStaff, maxBookingsMonth, pkr, gbp]] of ([['Sample small', 'نمونہ: چھوٹا', 5, 300, 250000, 1500], ['Sample large', 'نمونہ: بڑا', null, null, 600000, 3500]] as const).entries()) {
+      await tx.plan.create({
+        data: {
+          name, nameUr, status: 'ACTIVE', sortOrder: i,
+          versions: { create: ([['PKR', pkr], ['GBP', gbp]] as const).flatMap(([currency, price]) => [{ interval: 'MONTH' as const, currency, priceMinor: price, maxStaff, maxBookingsMonth }, { interval: 'YEAR' as const, currency, priceMinor: price * 10, maxStaff, maxBookingsMonth }]) },
+        },
+      });
+    }
   }
   return demos.map(({ slug, email }) => ({ slug, email }));
 }

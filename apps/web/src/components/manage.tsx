@@ -2,7 +2,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { DateTime } from 'luxon';
 import { useState } from 'react';
-import { currencyExponent, MANAGER_GRANTABLE, parseMoney, type Interval, type Permission, type Role } from '@salon/contracts';
+import { currencyExponent, MANAGER_GRANTABLE, parseMoney, PAYMENT_METHODS, type Interval, type Permission, type Role } from '@salon/contracts';
 import type { Key } from '@salon/i18n';
 import { api, ApiError } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
@@ -194,7 +194,7 @@ export function SettingsPage() {
   return (
     <>
       <PageHead title={t('nav.settings')} />
-      <div className="grid max-w-3xl gap-12"><BookingSettings /><OpeningHours />{can('members.manage') && <Team />}{can('data.export') && <DataExport />}</div>
+      <div className="grid max-w-3xl gap-12"><BookingSettings /><MoneySettings /><OpeningHours />{can('members.manage') && <Team />}{can('data.export') && <DataExport />}</div>
     </>
   );
 }
@@ -222,6 +222,30 @@ function BookingSettings() {
         <Input label={t('set.advance')} name="advance" type="number" min={1} max={365} defaultValue={b.maxAdvanceDays} />
         <Input label={t('set.cancel')} name="cancel" type="number" min={0} max={10080} defaultValue={b.cancelWindowMin} />
         <div className="grid gap-3 sm:col-span-2"><Check name="autoConfirm" defaultChecked={b.autoConfirm} label={t('set.autoConfirm')} /><Problem error={a.error} />{saved && <Notice tone="ok">{t('common.saved')}</Notice>}<Button type="submit" busy={a.busy} className="justify-self-start">{t('common.save')}</Button></div>
+      </form>
+    </section>
+  );
+}
+
+function MoneySettings() {
+  const { t } = useI18n();
+  const { base, business: b } = useWorkspace();
+  const qc = useQueryClient();
+  const [saved, setSaved] = useState(false);
+  const a = useAction(async (f: FormData) => {
+    setSaved(false);
+    await api(base, { method: 'PATCH', body: { paymentMethods: PAYMENT_METHODS.filter((m) => f.has(m)), commissionBasis: str(f, 'basis'), commissionRefunds: f.has('refunds') } });
+    await qc.invalidateQueries({ queryKey: ['ws', b.id] });
+    setSaved(true);
+  });
+  return (
+    <section>
+      <h2 className="mb-4 text-xl">{t('nav.payments')}</h2>
+      <form onSubmit={(e) => a.run(values(e))} className="grid gap-4">
+        <fieldset><legend className="font-medium">{t('set.methods')}</legend><div className="grid sm:grid-cols-3">{PAYMENT_METHODS.map((m) => <Check key={m} name={m} defaultChecked={b.paymentMethods.includes(m)} label={t(`method.${m}`)} />)}</div></fieldset>
+        <Select label={t('set.basis')} name="basis" defaultValue={b.commissionBasis}><option value="BEFORE_DISCOUNT">{t('set.basis.before')}</option><option value="AFTER_DISCOUNT">{t('set.basis.after')}</option></Select>
+        <Check name="refunds" defaultChecked={b.commissionRefunds} label={t('set.refunds')} />
+        <Problem error={a.error} />{saved && <Notice tone="ok">{t('common.saved')}</Notice>}<Button type="submit" busy={a.busy} className="justify-self-start">{t('common.save')}</Button>
       </form>
     </section>
   );

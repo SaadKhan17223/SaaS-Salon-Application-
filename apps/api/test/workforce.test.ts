@@ -85,6 +85,9 @@ describe('live queue', () => {
     const done = () => h.call('post', `${s.w}/appointments/${rows[0].appointment.id}/status`, { status: 'COMPLETED' }, t);
     const results = await Promise.all([done(), done(), done()]);
     expect(results.filter((r) => r.status === 204)).toHaveLength(1);
+    // Finished but not paid: nothing is earned yet.
+    expect(await h.db.commissionEntry.count({ where: { businessId: s.id } })).toBe(0);
+    await h.pay(s, rows[0].appointment.id).then((r) => expect(r.status).toBe(204));
     expect(await h.db.commissionEntry.findMany({ where: { businessId: s.id } })).toMatchObject([{ type: 'EARNED', amountMinor: 60000, basis: 'BEFORE_DISCOUNT', basisMinor: 150000, ruleLevel: 'BUSINESS' }]);
     rows = await board(s);
     expect(rows.map((r: { number: number; status: string }) => [r.number, r.status])).toEqual([[2, 'WAITING'], [1, 'COMPLETED']]);
@@ -170,6 +173,7 @@ describe('commission', () => {
   const finish = async (s: Salon, staffId = s.staffIds[0]) => {
     const { body } = await h.call('post', `${s.w}/walk-ins`, { customerId: await s.customer(), services: [{ serviceId: s.serviceId, staffId }] }, { token: s.token }).expect(201);
     for (const status of ['IN_PROGRESS', 'COMPLETED']) await h.call('post', `${s.w}/appointments/${body.id}/status`, { status }, { token: s.token }).expect(204);
+    await h.pay(s, body.id).then((r) => expect(r.status).toBe(204));
   };
   it('keeps past amounts when a rule changes, and records corrections separately', async () => {
     const s = await h.salon();

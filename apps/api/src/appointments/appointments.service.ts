@@ -5,7 +5,7 @@ import { Prisma, type ActorKind, type Appointment, type AppointmentService, type
 import { Db, type Tx } from '../common/db';
 import { AppError, isOverlap, notFound } from '../common/errors';
 import { Clock, sha256 } from '../common/support';
-import { CommissionService } from '../workforce/commission.service';
+import { PaymentsService } from '../payments/payments.service';
 import type { Part, Placed } from '../scheduling/availability';
 import { Scheduler } from '../scheduling/scheduler';
 
@@ -44,7 +44,7 @@ export class AppointmentsService {
     private readonly db: Db,
     private readonly clock: Clock,
     private readonly scheduler: Scheduler,
-    private readonly commission: CommissionService,
+    private readonly payments: PaymentsService,
   ) {}
 
   /**
@@ -79,6 +79,7 @@ export class AppointmentsService {
               priceMinor: parts.reduce((sum, p) => sum + p.service.priceMinor, 0),
               currency: business.currency,
               notes: req.notes,
+              createdAt: this.clock.now(),
               idempotencyKey: req.idempotency?.key,
               idempotencyHash: hash,
             },
@@ -117,7 +118,7 @@ export class AppointmentsService {
     const r = await tx.appointment.updateMany({ where: { id: a.id, businessId: a.businessId, status: a.status }, data: { status: to } });
     if (!r.count) throw new AppError(409, 'CHANGED_ELSEWHERE');
     await this.event(tx, a, 'status', actor, { from: a.status, to, reason });
-    if (to === 'COMPLETED') await this.commission.earn(tx, a);
+    if (to === 'COMPLETED') await this.payments.settle(tx, a.businessId, a.id);
     if (to === 'COMPLETED' || to === 'CANCELLED') {
       await tx.queueEntry.updateMany({ where: { businessId: a.businessId, appointmentId: a.id }, data: { status: to === 'COMPLETED' ? 'COMPLETED' : 'REMOVED' } });
     }

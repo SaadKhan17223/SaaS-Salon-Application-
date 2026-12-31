@@ -2,6 +2,8 @@ import { parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js'
 import { z } from 'zod';
 import { MANAGER_GRANTABLE, type Permission } from './access';
 import { APPOINTMENT_STATUSES } from './appointments';
+import { ADMIN_ROLES } from './billing';
+import { PAYMENT_METHODS } from './payments';
 
 /** Returns the number in E.164, or null when it is not valid for the country. */
 export function normalizePhone(input: string, country: string): string | null {
@@ -57,6 +59,9 @@ export const UpdateBusinessInput = z
     minLeadMin: z.int().min(0).max(10080),
     maxAdvanceDays: z.int().min(1).max(365),
     cancelWindowMin: z.int().min(0).max(10080),
+    paymentMethods: z.array(z.enum(PAYMENT_METHODS)).min(1).refine((l) => new Set(l).size === l.length, 'repeated'),
+    commissionBasis: z.enum(['BEFORE_DISCOUNT', 'AFTER_DISCOUNT']),
+    commissionRefunds: z.boolean(),
   })
   .partial();
 
@@ -175,6 +180,60 @@ export const QueueActionInput = z.discriminatedUnion('action', [
   z.object({ action: z.literal('first'), reason: why }),
 ]);
 
+// ---------- Payments ----------
+const amount = z.int().min(1).max(2_000_000_000);
+export const PayInput = z.object({
+  /** More than one when the customer splits the bill between methods. */
+  payments: z.array(z.object({ method: z.enum(PAYMENT_METHODS), amountMinor: amount, reference: optionalText(100) })).min(1).max(5),
+});
+export const RefundInput = z.object({ amountMinor: amount, reason: why });
+export const DiscountInput = z.object({ discountMinor: z.int().min(0).max(2_000_000_000), reason: why });
+export const ReportExportQuery = z.object({ from: isoDate, to: isoDate, type: z.enum(['payments', 'appointments', 'commission']) });
+
+// ---------- Subscription ----------
+export const CheckoutInput = z.object({ planVersionId: id, provider: z.string().max(40) });
+export const SandboxInput = z.object({ invoiceId: id, outcome: z.enum(['pay', 'pay_then_fail', 'decline']) });
+export const CancelSubscriptionInput = z.object({ cancel: z.boolean(), reason: optionalText(300) });
+
+// ---------- Platform administration ----------
+const password = z.string().min(14).max(200);
+export const AdminSetupInput = z.object({ token: z.string().max(200), name, email, password });
+export const AdminLoginInput = z.object({ email, password: z.string().min(1).max(200), code: z.string().regex(/^\d{6}$/) });
+export const AdminCreateInput = z.object({ name, email, password, role: z.enum(ADMIN_ROLES) });
+export const AdminUpdateInput = z.object({ role: z.enum(ADMIN_ROLES), active: z.boolean(), reason: why });
+export const AdminBusinessAction = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('suspend'), reason: why }),
+  z.object({ action: z.literal('reactivate'), reason: why }),
+  z.object({ action: z.literal('extend_trial'), days: z.int().min(1).max(90), reason: why }),
+  z.object({ action: z.literal('change_plan'), planVersionId: id, reason: why }),
+]);
+export const AdminInvoiceAction = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('mark_paid'), paymentRef: z.string().trim().min(2).max(100), reason: why }),
+  z.object({ action: z.literal('refund'), reason: why }),
+  z.object({ action: z.literal('void'), reason: why }),
+]);
+export const PlanInput = z.object({
+  name,
+  nameUr: optionalText(120),
+  description: optionalText(300),
+  descriptionUr: optionalText(300),
+  status: z.enum(['DRAFT', 'ACTIVE', 'ARCHIVED']),
+  sortOrder: z.int().min(0).max(1000).default(0),
+});
+export const PlanVersionInput = z.object({
+  interval: z.enum(['MONTH', 'YEAR']),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  priceMinor: z.int().min(0).max(2_000_000_000),
+  maxStaff: z.int().min(1).max(10000).nullable(),
+  maxBookingsMonth: z.int().min(1).max(10_000_000).nullable(),
+});
+export const PlatformSettingsInput = z.object({
+  bankInstructions: z.string().trim().max(1500),
+  bankInstructionsUr: z.string().trim().max(1500),
+  graceDays: z.int().min(0).max(60),
+  reason: why,
+});
+
 // ---------- Attendance and commission ----------
 export const DateRangeQuery = z.object({ from: isoDate, to: isoDate });
 export const ClockInput = z.object({ staffId: id.nullish(), action: z.enum(['in', 'out']) });
@@ -206,6 +265,8 @@ export const PublicBookingInput = z.object({
   name,
   phone: phoneText,
   email: email.nullish(),
+  /** The customer ticked the box asking for a reminder. */
+  emailReminder: z.boolean().default(false),
   notes: optionalText(500),
 });
 export const PublicCancelInput = z.object({ reason: optionalText(300) });

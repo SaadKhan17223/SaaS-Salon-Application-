@@ -10,7 +10,7 @@ import { AppointmentDialog, NewAppointmentDialog } from './appointments';
 import { Button, Loading, Ltr, Names, Problem, Status } from './ui';
 import { PageHead, useWorkspace } from './workspace';
 
-interface Overview { counts: Partial<Record<AppointmentStatus, number>>; completedValueMinor: number; next: Appointment[] }
+interface Overview { counts: Partial<Record<AppointmentStatus, number>>; receivedMinor: number; next: Appointment[] }
 
 export function OverviewPage() {
   const { t, money, time, date, dateLong } = useI18n();
@@ -57,9 +57,8 @@ export function OverviewPage() {
         </section>
         <aside className="grid content-start gap-8">
           <div>
-            <h2 className="text-xl">{t('overview.value')}</h2>
-            <p className="mt-1 text-3xl font-semibold">{money(q.data.completedValueMinor, business.currency)}</p>
-            <p className="mt-1 text-soft">{t('overview.valueHint')}</p>
+            <h2 className="text-xl">{t('overview.received')}</h2>
+            <p className="mt-1 text-3xl font-semibold">{money(q.data.receivedMinor, business.currency)}</p>
           </div>
           <div>
             <h2 className="text-xl">{t('overview.link')}</h2>

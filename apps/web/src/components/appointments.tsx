@@ -9,6 +9,7 @@ import { useI18n } from '@/lib/i18n';
 import type { Appointment, AppointmentDetail, Catalog, Customer, Slot, Staff } from '@/lib/types';
 import { Button, Chevron, cx, Dialog, Input, Loading, Ltr, Names, Notice, Problem, Select, Status, statusTone, str, useAction, values } from './ui';
 import { Attendance } from './commission';
+import { MoneyPanel } from './money';
 import { PageHead, useWorkspace } from './workspace';
 
 export const localDate = (d: string | Date, zone: string) => DateTime.fromJSDate(new Date(d), { zone }).toISODate()!;
@@ -223,6 +224,7 @@ export function AppointmentDialog({ id, onClose }: { id: string; onClose: () => 
           ))}
           {a.services.length > 1 && <li className="flex justify-between py-2 font-semibold"><span>{t('appt.total')}</span><span>{money(a.priceMinor, a.currency)}</span></li>}
         </ul>
+        {(can('payments.write') || can('payments.refund')) && <MoneyPanel a={a} />}
         <Problem error={act.error} />
         {ending ? (
           <form onSubmit={(e) => { e.preventDefault(); act.run(ending); }} className="grid gap-3 pane p-4">

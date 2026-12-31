@@ -18,6 +18,7 @@ export interface AuthUser {
 export interface Access {
   state: AccessState;
   trial: { startedAt: Date; expiresAt: Date } | null;
+  limits: { maxStaff: number | null; maxBookingsMonth: number | null };
 }
 /** The verified workspace for this request. Only WorkspaceGuard creates it. */
 export interface Workspace {

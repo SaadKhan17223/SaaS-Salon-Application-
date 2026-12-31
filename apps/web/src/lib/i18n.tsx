@@ -19,7 +19,8 @@ function build(locale: Locale) {
     money: (minor: number, currency: string) => formatMoney(minor, currency, locale),
     time,
     date: fmt({ weekday: 'short', day: 'numeric', month: 'short' }),
-    dateLong: fmt({ weekday: 'long', day: 'numeric', month: 'long' }),
+    /** With the year only when it is far enough away to be mistaken. */
+    dateLong: (d: string | Date, zone: string) => fmt({ weekday: 'long', day: 'numeric', month: 'long', ...(Math.abs(new Date(d).getTime() - Date.now()) > 300 * 86_400_000 ? { year: 'numeric' } : {}) })(d, zone),
     dateTime: (d: string | Date, zone: string) => `${day(d, zone)}${locale === 'ur' ? '،' : ','} ${time(d, zone)}`,
     /** ISO weekday, 1 = Monday. 4 January 2027 is a Monday. */
     weekday: (n: number, style: 'long' | 'short' = 'long') =>

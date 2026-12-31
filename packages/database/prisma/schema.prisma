@@ -121,9 +121,11 @@ model Business {
   minLeadMin        Int             @default(60) @map("min_lead_min")
   maxAdvanceDays    Int             @default(60) @map("max_advance_days")
   cancelWindowMin   Int             @default(120) @map("cancel_window_min")
-  /// What percentage commission is worked out on. Discounts arrive with payments in phase 6.
+  /// How customers may pay. Shown to reception in this order.
+  paymentMethods    PaymentMethod[] @default([CASH, CARD, BANK_TRANSFER, JAZZCASH, EASYPAISA]) @map("payment_methods")
+  /// What percentage commission is worked out on.
   commissionBasis   CommissionBasis @default(BEFORE_DISCOUNT) @map("commission_basis")
-  /// Take back commission in proportion to a refund. Refunds arrive in phase 6.
+  /// Take back commission in proportion to a refund.
   commissionRefunds Boolean         @default(true) @map("commission_refunds")
   createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   memberships       Membership[]
@@ -426,6 +428,9 @@ model Appointment {
   endsAt          DateTime             @map("ends_at") @db.Timestamptz(3)
   /// Total of the services below, fixed when booked.
   priceMinor      Int                  @map("price_minor")
+  /// Taken off the total before payment.
+  discountMinor   Int                  @default(0) @map("discount_minor")
+  discountReason  String?              @map("discount_reason")
   currency        String
   notes           String?
   idempotencyKey  String?              @map("idempotency_key")
@@ -435,6 +440,7 @@ model Appointment {
   branch          Branch               @relation(fields: [businessId, branchId], references: [businessId, id])
   customer        Customer             @relation(fields: [businessId, customerId], references: [businessId, id])
   services        AppointmentService[]
+  payments        SalonPayment[]
   events          AppointmentEvent[]
 
   @@unique([businessId, id])
@@ -643,4 +649,289 @@ model CommissionEntry {
   @@index([businessId, createdAt])
   @@index([businessId, staffId])
   @@map("commission_entries")
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  BANK_TRANSFER
+  JAZZCASH
+  EASYPAISA
+  OTHER
+}
+
+enum PlanStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum BillingInterval {
+  MONTH
+  YEAR
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  GRACE_PERIOD
+  EXPIRED
+  CANCELLED
+}
+
+enum InvoiceStatus {
+  OPEN
+  PAID
+  VOID
+  REFUNDED
+}
+
+enum PlatformRole {
+  SUPER_ADMIN
+  OPERATIONS
+  FINANCE
+  SUPPORT
+}
+
+// ---------- Salon customer payments ----------
+// Money a customer pays the salon. Never mixed with what the salon pays for this software.
+
+/// Append-only. A mistake is corrected with a refund.
+model SalonPayment {
+  id            String        @id @default(uuid()) @db.Uuid
+  businessId    String        @map("business_id") @db.Uuid
+  appointmentId String        @map("appointment_id") @db.Uuid
+  method        PaymentMethod
+  amountMinor   Int           @map("amount_minor")
+  currency      String
+  /// Bank or wallet transaction number, for matching statements.
+  reference     String?
+  actorId       String        @map("actor_id") @db.Uuid
+  actorName     String        @map("actor_name")
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  appointment   Appointment   @relation(fields: [businessId, appointmentId], references: [businessId, id])
+  refunds       Refund[]
+
+  @@unique([businessId, id])
+  @@index([businessId, createdAt])
+  @@index([businessId, appointmentId])
+  @@map("salon_payments")
+}
+
+/// Append-only.
+model Refund {
+  id          String       @id @default(uuid()) @db.Uuid
+  businessId  String       @map("business_id") @db.Uuid
+  paymentId   String       @map("payment_id") @db.Uuid
+  amountMinor Int          @map("amount_minor")
+  reason      String
+  actorId     String       @map("actor_id") @db.Uuid
+  actorName   String       @map("actor_name")
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  payment     SalonPayment @relation(fields: [businessId, paymentId], references: [businessId, id])
+
+  @@index([businessId, createdAt])
+  @@index([businessId, paymentId])
+  @@map("refunds")
+}
+
+/// Remembers the answer to a money request, so a retry never charges twice.
+model IdempotentRequest {
+  businessId String   @map("business_id") @db.Uuid
+  key        String
+  hash       String
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([businessId, key])
+  @@map("idempotent_requests")
+}
+
+// ---------- Notifications ----------
+
+model Notification {
+  id         String    @id @default(uuid()) @db.Uuid
+  businessId String    @map("business_id") @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  type       String
+  data       Json
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  readAt     DateTime? @map("read_at") @db.Timestamptz(3)
+
+  @@index([businessId, userId, createdAt])
+  @@map("notifications")
+}
+
+/// Email waiting to be sent. Written with the change that caused it, then delivered with retries.
+model OutboundEmail {
+  id            String    @id @default(uuid()) @db.Uuid
+  /// The same event never sends twice.
+  dedupeKey     String    @unique @map("dedupe_key")
+  recipient     String
+  subject       String
+  body          String
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  sentAt        DateTime? @map("sent_at") @db.Timestamptz(3)
+  failedAt      DateTime? @map("failed_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([sentAt, failedAt, nextAttemptAt])
+  @@map("outbound_emails")
+}
+
+// ---------- SaaS billing ----------
+
+model Plan {
+  id            String        @id @default(uuid()) @db.Uuid
+  name          String
+  nameUr        String?       @map("name_ur")
+  description   String?
+  descriptionUr String?       @map("description_ur")
+  status        PlanStatus    @default(DRAFT)
+  sortOrder     Int           @default(0) @map("sort_order")
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  versions      PlanVersion[]
+
+  @@map("plans")
+}
+
+/// Immutable price and limits. Changing a price adds a version; existing subscribers keep theirs.
+model PlanVersion {
+  id               String          @id @default(uuid()) @db.Uuid
+  planId           String          @map("plan_id") @db.Uuid
+  interval         BillingInterval
+  currency         String
+  priceMinor       Int             @map("price_minor")
+  /// Null means no limit.
+  maxStaff         Int?            @map("max_staff")
+  maxBookingsMonth Int?            @map("max_bookings_month")
+  /// Only the current version of each interval and currency is sold.
+  current          Boolean         @default(true)
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  plan             Plan            @relation(fields: [planId], references: [id])
+  subscriptions    Subscription[]
+  invoices         Invoice[]
+
+  @@map("plan_versions")
+}
+
+model Subscription {
+  id                 String             @id @default(uuid()) @db.Uuid
+  businessId         String             @unique @map("business_id") @db.Uuid
+  planVersionId      String             @map("plan_version_id") @db.Uuid
+  status             SubscriptionStatus
+  provider           String
+  providerRef        String?            @map("provider_ref")
+  currentPeriodStart DateTime           @map("current_period_start") @db.Timestamptz(3)
+  currentPeriodEnd   DateTime           @map("current_period_end") @db.Timestamptz(3)
+  cancelAtPeriodEnd  Boolean            @default(false) @map("cancel_at_period_end")
+  /// When access stops if a renewal stays unpaid.
+  graceEndsAt        DateTime           @map("grace_ends_at") @db.Timestamptz(3)
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  planVersion        PlanVersion        @relation(fields: [planVersionId], references: [id])
+
+  @@map("subscriptions")
+}
+
+/// Append-only.
+model SubscriptionEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  businessId String   @map("business_id") @db.Uuid
+  type       String
+  data       Json?
+  actorId    String?  @map("actor_id") @db.Uuid
+  reason     String?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([businessId, createdAt])
+  @@map("subscription_events")
+}
+
+model Invoice {
+  id            String        @id @default(uuid()) @db.Uuid
+  number        Int           @unique @default(autoincrement())
+  businessId    String        @map("business_id") @db.Uuid
+  planVersionId String        @map("plan_version_id") @db.Uuid
+  amountMinor   Int           @map("amount_minor")
+  currency      String
+  status        InvoiceStatus @default(OPEN)
+  provider      String
+  providerRef   String?       @map("provider_ref")
+  periodStart   DateTime?     @map("period_start") @db.Timestamptz(3)
+  periodEnd     DateTime?     @map("period_end") @db.Timestamptz(3)
+  /// Bank reference or provider payment number.
+  paymentRef    String?       @map("payment_ref")
+  failedAt      DateTime?     @map("failed_at") @db.Timestamptz(3)
+  paidAt        DateTime?     @map("paid_at") @db.Timestamptz(3)
+  refundedAt    DateTime?     @map("refunded_at") @db.Timestamptz(3)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  planVersion   PlanVersion   @relation(fields: [planVersionId], references: [id])
+
+  @@index([businessId, createdAt])
+  @@map("invoices")
+}
+
+/// Every verified webhook, once. Replays stop here.
+model ProviderEvent {
+  provider   String
+  eventId    String   @map("event_id")
+  type       String
+  invoiceId  String?  @map("invoice_id") @db.Uuid
+  receivedAt DateTime @default(now()) @map("received_at") @db.Timestamptz(3)
+
+  @@id([provider, eventId])
+  @@map("provider_events")
+}
+
+// ---------- Platform administration ----------
+
+model PlatformAdmin {
+  id           String         @id @default(uuid()) @db.Uuid
+  email        String         @unique
+  name         String
+  passwordHash String         @map("password_hash")
+  role         PlatformRole
+  /// Encrypted. Signing in always needs the code from an authenticator app.
+  totpSecret   String         @map("totp_secret")
+  /// The last time step used, so a code works once.
+  totpLastStep Int            @default(0) @map("totp_last_step")
+  active       Boolean        @default(true)
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  sessions     AdminSession[]
+
+  @@map("platform_admins")
+}
+
+model AdminSession {
+  id        String        @id @default(uuid()) @db.Uuid
+  adminId   String        @map("admin_id") @db.Uuid
+  tokenHash String        @unique @map("token_hash")
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt DateTime      @map("expires_at") @db.Timestamptz(3)
+  revokedAt DateTime?     @map("revoked_at") @db.Timestamptz(3)
+  admin     PlatformAdmin @relation(fields: [adminId], references: [id])
+
+  @@index([adminId])
+  @@map("admin_sessions")
+}
+
+model SupportNote {
+  id         String   @id @default(uuid()) @db.Uuid
+  businessId String   @map("business_id") @db.Uuid
+  body       String
+  adminId    String   @map("admin_id") @db.Uuid
+  adminName  String   @map("admin_name")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([businessId, createdAt])
+  @@map("support_notes")
+}
+
+model PlatformSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("platform_settings")
 }

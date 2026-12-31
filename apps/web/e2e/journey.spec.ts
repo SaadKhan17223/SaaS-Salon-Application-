@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { createHmac } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 
 const run = Date.now().toString().slice(-7);
@@ -83,6 +84,33 @@ test('owner opens a salon, a customer books, reception completes it', async ({ p
   await expect(dialog.getByRole('list', { name: 'Services' }).getByRole('listitem')).toHaveCount(3); // two services and the total
   for (const action of ['Check in', 'Start service', 'Complete']) await dialog.getByRole('button', { name: action }).click();
   await expect(dialog.getByRole('button', { name: 'Complete' })).toHaveCount(0);
+
+  // Discount, part payment, the rest, then a refund. Two services at 1,500 and 500.
+  const bill = dialog.getByRole('region', { name: 'Payment' });
+  await bill.getByRole('button', { name: 'Discount' }).click();
+  await bill.getByLabel('Amount (PKR)').fill('200');
+  await bill.getByLabel('Reason').fill('First visit');
+  await bill.getByRole('button', { name: 'Set discount' }).click();
+  await expect(bill).toContainText('1,800');
+  await bill.getByRole('button', { name: 'Take payment' }).click();
+  await bill.getByLabel('Amount (PKR)').fill('1,000');
+  await bill.getByRole('button', { name: 'Record payment' }).click();
+  await expect(bill).toContainText('Partly paid');
+  await bill.getByRole('button', { name: 'Take payment' }).click();
+  await bill.getByLabel('Method').selectOption({ label: 'JazzCash' });
+  await bill.getByRole('button', { name: 'Record payment' }).click();
+  await expect(bill.getByText('Paid', { exact: true })).toBeVisible();
+  await bill.getByRole('button', { name: 'Refund' }).first().click();
+  await bill.getByLabel('Amount (PKR)').fill('100');
+  await bill.getByLabel('Reason').fill('Waited too long');
+  await bill.getByRole('button', { name: 'Give refund' }).click();
+  await expect(bill).toContainText('Waited too long');
+  if (process.env.SHOTS) await bill.screenshot({ path: `${process.env.SHOTS}/bill.png` });
+  const receipt = page.context().waitForEvent('page');
+  await bill.getByRole('link', { name: 'Receipt' }).click();
+  await expect((await receipt).getByText('1,800').first()).toBeVisible();
+  if (process.env.SHOTS) await (await receipt).screenshot({ path: `${process.env.SHOTS}/receipt.png` });
+  await (await receipt).close();
   await dialog.getByRole('button', { name: 'Close' }).click();
 
   // Desk booking with a duplicate warning.
@@ -130,11 +158,72 @@ test('owner opens a salon, a customer books, reception completes it', async ({ p
   await page.getByRole('button', { name: 'Save rule' }).click();
   await expect(page.getByRole('listitem').filter({ hasText: 'Everyone' })).toContainText('40%');
 
+  // Reports agree with the till, and the customer's booking was announced.
+  await page.getByRole('link', { name: 'Reports' }).click();
+  await expect(page.getByText('Money received', { exact: true }).locator('..')).toContainText('1,700');
+  await page.getByRole('button', { name: /^Notifications/ }).filter({ visible: true }).click();
+  await expect(dialog).toContainText('Sara Malik booked for');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+
+  // Buying a plan with the test provider.
+  await page.getByRole('link', { name: 'Plan and billing' }).click();
+  await page.getByRole('button', { name: /Try a test payment|Choose plan/ }).first().click();
+  await page.getByRole('button', { name: 'Simulate a declined card' }).click();
+  await expect(page.getByText('The payment did not go through')).toBeVisible();
+  await page.getByRole('button', { name: 'Pay (test)' }).click();
+  await expect(page.getByText(/^Renews on/)).toBeVisible();
+
   // Same screens in Urdu.
   await page.getByRole('link', { name: 'Calendar' }).click();
   await page.getByRole('button', { name: 'اردو' }).filter({ visible: true }).click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('کیلنڈر');
+});
+
+/** What an authenticator app would show. */
+function authenticator(secret: string, at = Date.now()) {
+  const bits = [...secret].map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('');
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
+  const mac = createHmac('sha1', Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)))).update(counter).digest();
+  return String((mac.readUInt32BE(mac[19]! & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
+
+test('platform admin sets up, prices a plan and extends a trial', async ({ page }) => {
+  test.skip(!process.env.ADMIN_SETUP_TOKEN, 'Needs a database without administrators and ADMIN_SETUP_TOKEN');
+  await page.goto(`/admin/setup#${process.env.ADMIN_SETUP_TOKEN}`);
+  await page.getByLabel('Your name').fill('Root');
+  await page.getByLabel('Email').fill('root@example.com');
+  await page.getByLabel('Password').fill('a long admin password');
+  await page.getByRole('button', { name: 'Create administrator' }).click();
+  const secret = await page.locator('code').innerText();
+  await page.getByRole('link', { name: /Sign in/ }).click();
+  await page.getByLabel('Email').fill('root@example.com');
+  await page.getByLabel('Password').fill('a long admin password');
+  await page.getByLabel(/^Code/).fill(authenticator(secret));
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText('Open salons')).toBeVisible();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/admin-overview.png` });
+
+  await page.getByRole('button', { name: 'Plans', exact: true }).click();
+  await page.getByRole('button', { name: 'Add plan' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name', { exact: true }).fill(`Plan ${run}`);
+  await dialog.getByRole('button', { name: 'Save plan' }).click();
+  const plan = page.locator('section').filter({ hasText: `Plan ${run}` });
+  await plan.getByRole('button', { name: 'Set a price' }).click();
+  await dialog.getByLabel('Price').fill('2,500');
+  await dialog.getByRole('button', { name: 'Save price' }).click();
+  await expect(plan).toContainText('2,500 per month');
+
+  await page.getByRole('button', { name: 'Salons', exact: true }).click();
+  await page.getByRole('searchbox').fill('demo-london');
+  await page.getByRole('button', { name: /Reid & Sons/ }).click();
+  await page.getByRole('button', { name: 'Extend trial' }).click();
+  await dialog.getByLabel('Reason').fill('Launch partner');
+  await dialog.getByRole('button', { name: 'Extend trial' }).click();
+  await expect(page.getByText('Trial extended')).toBeVisible();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/admin-salon.png`, fullPage: true });
 });
 
 for (const [lang, dir] of [['en', 'ltr'], ['ur', 'rtl']] as const) {
@@ -144,7 +233,7 @@ for (const [lang, dir] of [['en', 'ltr'], ['ur', 'rtl']] as const) {
       await context.addCookies([{ name: 'lang', value: lang, url: test.info().project.use.baseURL! }]);
       const problems: string[] = [];
       page.on('pageerror', (e) => problems.push(e.message));
-      for (const path of ['/', '/signup', '/login', '/forgot', '/b/demo-lahore']) {
+      for (const path of ['/', '/signup', '/login', '/forgot', '/b/demo-lahore', '/admin']) {
         await page.goto(path, { waitUntil: 'networkidle' });
         await expect(page.locator('html')).toHaveAttribute('dir', dir);
         await noSidewaysScroll(page);
@@ -155,7 +244,7 @@ for (const [lang, dir] of [['en', 'ltr'], ['ur', 'rtl']] as const) {
       await page.locator('form button[type=submit]').click();
       await page.waitForURL(/\/app\/[0-9a-f-]{36}/);
       const root = page.url();
-      for (const path of ['', '/calendar', '/queue', '/customers', '/services', '/staff', '/commission', '/settings']) {
+      for (const path of ['', '/calendar', '/queue', '/customers', '/services', '/staff', '/payments', '/reports', '/subscription', '/commission', '/settings']) {
         // The live connection stays open, so the network never goes idle here.
         await page.goto(root + path);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

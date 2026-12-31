@@ -102,3 +102,9 @@
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }
 }
+
+/* Paper has no light behind it: plain panels, no menus. */
+@media print {
+  body::before, aside, nav, header button, .print\:hidden { display: none !important; }
+  .glass, .pane { background: none; box-shadow: none; border: 0; }
+}

@@ -32,7 +32,7 @@ export class Harness {
       .overrideProvider(Clock).useValue(this.clock)
       .overrideProvider(Mailer).useValue({ send: async (m: Mail) => void this.mail.push(m) })
       .compile();
-    this.app = mod.createNestApplication({ logger: false });
+    this.app = mod.createNestApplication({ logger: false, rawBody: true });
     configure(this.app);
     await this.app.init();
     this.db = this.app.get(Db);
@@ -94,6 +94,13 @@ export class Harness {
     const customer = async (phone = `0321${1000000 + ++seq}`) =>
       (await this.call('post', `${w}/customers`, { name: 'Ayesha Khan', phone }, t).expect(201)).body.id as string;
     return { id, slug, w, ...owner, branchId: ws.branches[0].id as string, staffIds, serviceId: service.id as string, customer };
+  }
+
+  /** Records payment of the whole balance, or of the amount given. */
+  async pay(s: { w: string; token: string }, appointmentId: string, amountMinor?: number, method = 'CASH') {
+    const t = { token: s.token };
+    const { body } = await this.call('get', `${s.w}/appointments/${appointmentId}/money`, undefined, t).expect(200);
+    return this.call('post', `${s.w}/appointments/${appointmentId}/payments`, { payments: [{ method, amountMinor: amountMinor ?? body.balanceMinor }] }, { ...t, key: `pay-${++seq}` });
   }
 
   /** Invites and signs in a member with the given role. */

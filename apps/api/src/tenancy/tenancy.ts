@@ -296,6 +296,8 @@ export class WorkspaceController {
         customers: await tx.customer.findMany({ where, include: { notes: true, consents: true } }),
         services: await tx.service.findMany({ where }),
         staff: await tx.staffProfile.findMany({ where }),
+        payments: await tx.salonPayment.findMany({ where, include: { refunds: true } }),
+        invoices: await tx.invoice.findMany({ where }),
         commission: await tx.commissionEntry.findMany({ where }),
         attendance: await tx.staffAttendance.findMany({ where }),
         appointments: await tx.appointment.findMany({ where, omit: { idempotencyKey: true, idempotencyHash: true }, include: { services: true, events: true } }),
