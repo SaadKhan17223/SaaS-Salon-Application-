@@ -5,7 +5,8 @@ export type Tx = Prisma.TransactionClient;
 
 /** Behind a transaction pooler Prisma must not use prepared statements, and each server needs few connections. */
 export function databaseUrl(): string {
-  const url = new URL(process.env.DATABASE_URL ?? '');
+  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not set: connect a database first');
+  const url = new URL(process.env.DATABASE_URL);
   if (url.hostname.includes('-pooler') && !url.searchParams.has('pgbouncer')) {
     url.searchParams.set('pgbouncer', 'true');
     url.searchParams.set('connection_limit', '5');

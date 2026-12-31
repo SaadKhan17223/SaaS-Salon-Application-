@@ -3,7 +3,7 @@ import { randomInt } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { AppModule, configure } from '../src/app';
+import { AppModule, configure } from '../src/app.module';
 import { Db } from '../src/common/db';
 import { Clock, Mailer, type Mail } from '../src/common/support';
 
