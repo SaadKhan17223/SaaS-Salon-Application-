@@ -221,8 +221,12 @@ describe('several services in one appointment', () => {
     try {
       const from = Date.now();
       const all = await Promise.all(Array.from({ length: 12 }, (_, i) => guest(s, { services: [{ serviceId: s.cut }], phone: `0333765${7000 + i}` })));
-      expect(all.filter((r) => r.status === 201)).toHaveLength(1);
-      expect(all.filter((r) => r.status === 409)).toHaveLength(11);
+      // Two people can cut hair, so two customers fit: one each, never both with the same person.
+      expect(all.filter((r) => r.status === 201)).toHaveLength(2);
+      expect(all.filter((r) => r.status === 409)).toHaveLength(10);
+      const held = await h.db.appointmentService.findMany({ where: { businessId: s.id }, select: { staffId: true } });
+      expect(new Set(held.map((x) => x.staffId))).toEqual(new Set([s.hina, s.sana]));
+      expect(held).toHaveLength(2);
       expect(Date.now() - from).toBeLessThan(8000);
     } finally {
       await h.db.$executeRawUnsafe('DROP TRIGGER test_same_instant ON appointment_services');
