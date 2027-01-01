@@ -7,10 +7,10 @@ import type { Request, Response } from 'express';
 import type { z } from 'zod';
 import { ForgotPasswordInput, LoginInput, RegisterInput, ResetPasswordInput, UpdateMeInput, VerifyEmailInput } from '@salon/contracts';
 import { Db } from '../common/db';
-import { AppError } from '../common/errors';
+import { AppError, notFound } from '../common/errors';
 import { SESSION_COOKIE } from '../common/guards';
 import { CurrentUser, Doc, IdPipe, Public, zod, type AuthUser } from '../common/http';
-import { Clock, Mailer, randomToken, sha256 } from '../common/support';
+import { Clock, Mailer, mailOnScreen, randomToken, sha256 } from '../common/support';
 import { messages } from './mail-text';
 
 const SESSION_DAYS = 30;
@@ -72,14 +72,18 @@ export class IdentityService {
   }
 
   async sendCode(user: { id: string; email: string; locale: string }) {
+    await this.mailer.send({ to: user.email, ...messages(user.locale).verify(await this.newCode(user.id)) });
+  }
+
+  async newCode(userId: string): Promise<string> {
     const code = String(randomInt(1_000_000)).padStart(6, '0');
     await this.db.$transaction([
-      this.db.userToken.deleteMany({ where: { userId: user.id, kind: 'EMAIL_VERIFY' } }),
+      this.db.userToken.deleteMany({ where: { userId, kind: 'EMAIL_VERIFY' } }),
       this.db.userToken.create({
-        data: { userId: user.id, kind: 'EMAIL_VERIFY', tokenHash: sha256(`${user.id}:${code}`), expiresAt: this.in(15 * MINUTE) },
+        data: { userId, kind: 'EMAIL_VERIFY', tokenHash: sha256(`${userId}:${code}`), expiresAt: this.in(15 * MINUTE) },
       }),
     ]);
-    await this.mailer.send({ to: user.email, ...messages(user.locale).verify(code) });
+    return code;
   }
 
   async verifyEmail(user: AuthUser, code: string) {
@@ -101,6 +105,8 @@ export class IdentityService {
 
   /** Always succeeds from the caller's view, so it does not reveal which emails have accounts. */
   async forgot(email: string) {
+    // Said to everyone alike, before looking anyone up.
+    if (mailOnScreen()) throw new AppError(503, 'EMAIL_OFF');
     const user = await this.db.user.findUnique({ where: { email } });
     if (!user) return;
     const token = randomToken();
@@ -161,6 +167,12 @@ export class IdentityController {
   @Throttle({ default: { limit: 3, ttl: MINUTE } }) @Post('verify-email/resend') @HttpCode(204) @Doc('Send a new code')
   resend(@CurrentUser() user: AuthUser) {
     return this.identity.sendCode(user);
+  }
+
+  @strict @Post('verify-email/on-screen') @HttpCode(200) @Doc('Test sites without email only: a new code for the signed-in person')
+  async onScreen(@CurrentUser() user: AuthUser) {
+    if (!mailOnScreen() || user.emailVerifiedAt) throw notFound('code');
+    return { code: await this.identity.newCode(user.id) };
   }
 
   @Public() @strict @Post('forgot-password') @HttpCode(204) @Doc('Email a reset link', ForgotPasswordInput)

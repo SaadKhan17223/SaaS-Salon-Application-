@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, HttpCode, Injectable, Param, Patch, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Injectable, Param, Patch, Post, Put, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import type { z } from 'zod';
 import {
@@ -15,7 +16,7 @@ import { Db } from '../common/db';
 import { AppError, notFound } from '../common/errors';
 import { WorkspaceGuard } from '../common/guards';
 import { Can, CurrentUser, Doc, During, IdPipe, Ws, zod, type AuthUser, type Workspace } from '../common/http';
-import { audit, Clock, Mailer, randomToken, sha256 } from '../common/support';
+import { audit, Clock, Mailer, mailOnScreen, randomToken, sha256 } from '../common/support';
 import { messages } from '../identity/mail-text';
 import { TRIAL_DAYS } from './entitlements';
 
@@ -125,6 +126,7 @@ export class TenancyService {
     });
     const link = `${process.env.WEB_ORIGIN}/invite#${token}`;
     await this.mailer.send({ to: input.email, ...messages(ws.business.locale).invite(ws.business.name, link) });
+    return mailOnScreen() ? link : null;
   }
 
   async acceptInvite(user: AuthUser, token: string) {
@@ -264,8 +266,11 @@ export class WorkspaceController {
   }
 
   @Post('invitations') @Can('members.manage') @During('setup') @HttpCode(204) @Doc('Invite a team member by email', InviteInput)
-  invite(@Ws() ws: Workspace, @Body(zod(InviteInput)) input: z.output<typeof InviteInput>) {
-    return this.tenancy.invite(ws, input);
+  async invite(@Ws() ws: Workspace, @Body(zod(InviteInput)) input: z.output<typeof InviteInput>, @Res({ passthrough: true }) res: Response) {
+    const link = await this.tenancy.invite(ws, input);
+    if (!link) return;
+    res.status(200);
+    return { link };
   }
 
   @Patch('members/:id') @Can('members.manage') @During('setup') @HttpCode(204) @Doc('Remove or restore access', UpdateMemberInput)

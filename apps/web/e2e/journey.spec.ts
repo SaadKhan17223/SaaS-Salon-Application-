@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { createHmac } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -6,13 +5,6 @@ const run = Date.now().toString().slice(-7);
 const email = `owner${run}@example.com`;
 const slug = `e2e-${run}`;
 
-async function emailedCode(to: string) {
-  const log = process.env.E2E_API_LOG;
-  if (!log) throw new Error('Set E2E_API_LOG to the API log file');
-  const find = () => [...readFileSync(log, 'utf8').matchAll(new RegExp(`To ${to}: (\\d{6})`, 'g'))].at(-1)?.[1];
-  await expect.poll(find).toBeTruthy();
-  return find()!;
-}
 const noSidewaysScroll = (page: Page) =>
   expect(page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).resolves.toBeLessThanOrEqual(1);
 
@@ -31,7 +23,9 @@ test('owner opens a salon, a customer books, reception completes it', async ({ p
   await page.getByLabel('Password').fill('correct horse battery');
   await page.getByRole('button', { name: 'Create account' }).click();
 
-  await page.getByLabel('Code').fill(await emailedCode(email));
+  // A test site has no email, so the code is filled in.
+  await expect(page.getByLabel('Code')).toHaveValue(/^\d{6}$/);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/code.png` });
   await page.getByRole('button', { name: 'Confirm' }).click();
   await page.getByLabel('Salon name').fill('Test Salon');
   await page.getByLabel('Salon phone').fill(`0300 ${run}`);
@@ -264,6 +258,29 @@ async function readableWindow(page: Page) {
   });
   expect(faint).toEqual([]);
 }
+
+test('an invited receptionist joins from the copied link', async ({ page, browser }) => {
+  await page.goto('/demo');
+  await page.getByRole('button', { name: /Salon owner/ }).click();
+  await page.waitForURL(/\/app\/[0-9a-f-]{36}$/);
+  await page.goto(`${page.url()}/settings/team`);
+  await page.getByRole('button', { name: /^Invite/ }).click();
+  const email = `desk-${run}@example.com`;
+  await page.getByRole('dialog').getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send invitation' }).click();
+  const link = await page.getByText(/\/invite#/).innerText();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/invite-link.png` });
+  const desk = await (await browser.newContext({ viewport: { width: 390, height: 780 } })).newPage();
+  await desk.goto(link.replace(/^https?:\/\/[^/]+/, ''));
+  await desk.getByRole('link', { name: 'Create account' }).click();
+  await desk.getByLabel('Your name').fill('New Desk');
+  await desk.getByLabel('Email').fill(email);
+  await desk.getByLabel('Password').fill('correct horse battery');
+  await desk.getByRole('button', { name: 'Create account' }).click();
+  await desk.getByRole('button', { name: 'Accept invitation' }).click();
+  await expect(desk.getByRole('heading', { name: 'Today' })).toBeVisible();
+  if (process.env.SHOTS) await desk.screenshot({ path: `${process.env.SHOTS}/invite-after.png` });
+});
 
 test('every window can be read, wherever it was opened from', async ({ page }) => {
   await page.goto('/demo');

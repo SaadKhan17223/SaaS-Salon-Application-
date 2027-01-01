@@ -36,6 +36,7 @@ Read `docs/SPEC.md` for requirements and `docs/STATUS.md` for what exists. Do no
 
 ## Deployment
 - `/demo` (only with `DEMO_MODE=1`) opens the demo salons as owner, receptionist, staff or barber shop owner.
+- While `DEMO_MODE=1` and no `MAIL_DRIVER=smtp`, sign-up codes and invitation links appear on screen (`mailOnScreen`). Approved by the product owner for testing only. Never show password resets.
 - `BILLING_SANDBOX=1` lets anyone mark a plan as paid. Preview only.
 - `vercel.json` runs the web app and API as two services in one project. `MIGRATE_ON_DEPLOY=1` and `DEMO_MODE=1` are for the preview, never for real customers.
 

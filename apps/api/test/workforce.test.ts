@@ -227,6 +227,37 @@ describe('attendance', () => {
 });
 
 describe('demo', () => {
+  it('shows codes and invitation links on screen only on a test site without email', async () => {
+    h.clock.set(null);
+    const owner = await h.salon();
+    const as = { token: owner.token };
+    const invite = (email: string) => h.call('post', `${owner.w}/invitations`, { email, role: 'RECEPTIONIST' }, as);
+    const fresh = await h.user({ verify: false });
+    const me = { token: fresh.token };
+    const onScreen = () => h.call('post', '/auth/verify-email/on-screen', {}, me);
+    // A real site: nothing is shown.
+    await onScreen().expect(404);
+    await invite('a@example.com').expect(204);
+    process.env.DEMO_MODE = '1';
+    try {
+      // Email connected: switched off again, even in demo mode.
+      process.env.MAIL_DRIVER = 'smtp';
+      await onScreen().expect(404);
+      await invite('b@example.com').expect(204);
+      process.env.MAIL_DRIVER = 'console';
+      const { body } = await onScreen().expect(200);
+      await h.call('post', '/auth/verify-email', { code: body.code }, me).expect(204);
+      await onScreen().expect(404); // already confirmed
+      await h.call('post', '/auth/verify-email/on-screen', {}).expect(401); // only for the signed-in person
+      const sent = await invite(fresh.email).expect(200);
+      await h.call('post', '/invitations/accept', { token: sent.body.link.split('#')[1] }, me).expect(200);
+      // Showing a reset link would hand anyone's account to whoever asks.
+      expect((await h.call('post', '/auth/forgot-password', { email: fresh.email }).expect(503)).body.error.code).toBe('EMAIL_OFF');
+    } finally {
+      delete process.env.DEMO_MODE;
+      delete process.env.MAIL_DRIVER;
+    }
+  });
   it('is off by default, and opens a filled salon when switched on', async () => {
     h.clock.set(null);
     await h.call('post', '/demo/session', {}).expect(404);

@@ -1,7 +1,7 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { parseMoney, type Interval } from '@salon/contracts';
 import { api, ApiError } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
@@ -58,15 +58,25 @@ export function Onboarding() {
 function VerifyStep({ onDone }: { onDone: () => Promise<unknown> }) {
   const { t } = useI18n();
   const [sent, setSent] = useState(false);
+  const [code, setCode] = useState('');
+  const [shown, setShown] = useState(false);
+  const asked = useRef(false);
+  // A test site without email hands the code over here. Anywhere else this answers "not found" and nothing changes.
+  useEffect(() => {
+    if (process.env.NEXT_PUBLIC_DEMO_MODE !== '1' || asked.current) return;
+    asked.current = true;
+    api<{ code: string }>('/auth/verify-email/on-screen', { body: {} }).then((r) => { setCode(r.code); setShown(true); }, () => undefined);
+  }, []);
   const a = useAction(async (f: FormData) => { await api('/auth/verify-email', { body: { code: str(f, 'code') } }); await onDone(); });
   const r = useAction(async () => { await api('/auth/verify-email/resend', { body: {} }); setSent(true); });
   return (
     <form onSubmit={(e) => a.run(values(e))} className="grid gap-5">
-      <Input label={t('setup.email.code')} name="code" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} dir="ltr" autoFocus />
+      <Input label={t('setup.email.code')} name="code" value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} dir="ltr" autoFocus />
+      {shown && <Notice tone="info">{t('setup.email.onScreen')}</Notice>}
       <Problem error={a.error ?? r.error} />
       {sent && <Notice tone="ok">{t('setup.email.resent')}</Notice>}
       <Button type="submit" busy={a.busy}>{t('setup.email.submit')}</Button>
-      <Button look="plain" busy={r.busy} onClick={() => r.run()}>{t('setup.email.resend')}</Button>
+      {!shown && <Button look="plain" busy={r.busy} onClick={() => r.run()}>{t('setup.email.resend')}</Button>}
     </form>
   );
 }

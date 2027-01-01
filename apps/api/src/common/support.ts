@@ -53,6 +53,13 @@ export interface Mail {
   text: string;
 }
 
+/**
+ * A test site without an email provider shows codes and invitation links on screen, because nobody
+ * could finish signing up otherwise. That gives up proof that an address belongs to the person, so it
+ * needs DEMO_MODE and switches itself off as soon as MAIL_DRIVER=smtp. Password resets are never shown.
+ */
+export const mailOnScreen = () => process.env.DEMO_MODE === '1' && process.env.MAIL_DRIVER !== 'smtp';
+
 /** Email provider adapter. Real delivery needs MAIL_DRIVER=smtp and credentials. */
 @Injectable()
 export class Mailer {

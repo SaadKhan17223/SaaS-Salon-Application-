@@ -17,6 +17,9 @@ export function useFragment(): string | null {
   return v;
 }
 
+/** Someone who came from an invitation goes back to it after signing in, not to setting up a salon. */
+const afterSignIn = (usual: string) => (location.hash.length > 1 ? `/invite${location.hash}` : usual);
+
 /** Only on preview sites: opens the demo salon without an account. */
 export function DemoButton({ onSign }: { onSign?: boolean }) {
   const { t } = useI18n();
@@ -51,7 +54,7 @@ export function LoginForm() {
   const router = useRouter();
   const a = useAction(async (f: FormData) => {
     await api('/auth/login', { body: { email: str(f, 'email'), password: String(f.get('password')) } });
-    router.replace('/app');
+    router.replace(afterSignIn('/app'));
   });
   return (
     <Focused title={t('auth.login.title')}>
@@ -72,10 +75,11 @@ export function LoginForm() {
 
 export function SignupForm() {
   const { t, locale } = useI18n();
+  const invite = useFragment();
   const router = useRouter();
   const a = useAction(async (f: FormData) => {
     await api('/auth/register', { body: { name: str(f, 'name'), email: str(f, 'email'), password: String(f.get('password')), locale } });
-    router.replace('/onboarding');
+    router.replace(afterSignIn('/onboarding'));
   });
   return (
     <Focused title={t('auth.signup.title')} lead={t('auth.signup.body')}>
@@ -85,7 +89,7 @@ export function SignupForm() {
         <Input label={t('auth.password')} hint={t('auth.passwordHint')} name="password" type="password" minLength={10} autoComplete="new-password" />
         <Problem error={a.error} />
         <Button type="submit" busy={a.busy}>{t('auth.signup.submit')}</Button>
-        <p>{t('auth.signup.have')} <Link href="/login" className="text-brand underline">{t('auth.login.submit')}</Link></p>
+        <p>{t('auth.signup.have')} <Link href={`/login${invite ? `#${invite}` : ''}`} className="text-brand underline">{t('auth.login.submit')}</Link></p>
       </form>
     </Focused>
   );
@@ -121,7 +125,7 @@ export function ResetForm() {
   });
   return (
     <Focused title={t('auth.reset.title')}>
-      {done ? <div className="grid gap-5"><Notice tone="ok">{t('auth.reset.done')}</Notice><LinkButton href="/login">{t('auth.login.submit')}</LinkButton></div> : (
+      {done ? <div className="grid gap-5"><Notice tone="ok">{t('auth.reset.done')}</Notice><LinkButton look="quiet" href={`/login#${token}`}>{t('auth.login.submit')}</LinkButton></div> : (
         <form onSubmit={(e) => a.run(values(e))} className="grid gap-5">
           <Input label={t('auth.password')} hint={t('auth.passwordHint')} name="password" type="password" minLength={10} autoComplete="new-password" />
           <Problem error={a.error} />
@@ -145,7 +149,7 @@ export function InviteForm() {
   if (!me.data) {
     return (
       <Focused title={t('auth.invite.title')} lead={t('auth.invite.signin')}>
-        <div className="flex flex-wrap gap-3"><LinkButton href="/login">{t('auth.login.submit')}</LinkButton><LinkButton look="quiet" href="/signup">{t('auth.signup.submit')}</LinkButton></div>
+        <div className="flex flex-wrap gap-3"><LinkButton href="/login">{t('auth.login.submit')}</LinkButton><LinkButton href={`/signup#${token}`}>{t('auth.signup.submit')}</LinkButton></div>
       </Focused>
     );
   }

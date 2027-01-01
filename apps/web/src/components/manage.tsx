@@ -320,13 +320,17 @@ function Team() {
   const staff = useQuery({ queryKey: ['staff', business.id], queryFn: () => api<Staff[]>(`${base}/staff`) });
   const [role, setRole] = useState<Role>('RECEPTIONIST');
   const [sent, setSent] = useState(false);
+  const [link, setLink] = useState('');
+  const [copied, setCopied] = useState(false);
   const [changing, setChanging] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
   const invite = useAction(async (f: FormData) => {
     setSent(false);
-    await api(`${base}/invitations`, { body: { email: str(f, 'email'), role, permissions: f.getAll('perm') as Permission[], staffId: role === 'STAFF' ? str(f, 'staffId') : null } });
+    setCopied(false);
+    const made = await api<{ link: string } | undefined>(`${base}/invitations`, { body: { email: str(f, 'email'), role, permissions: f.getAll('perm') as Permission[], staffId: role === 'STAFF' ? str(f, 'staffId') : null } });
     setInviting(false);
-    setSent(true);
+    setLink(made?.link ?? '');
+    setSent(!made);
     await qc.invalidateQueries({ queryKey: key });
   });
   const change = useAction(async (id: string, active: boolean, reason: string) => { await api(`${base}/members/${id}`, { method: 'PATCH', body: { active, reason } }); setChanging(null); await qc.invalidateQueries({ queryKey: key }); });
@@ -347,6 +351,7 @@ function Team() {
       </ul>
       <Problem error={change.error} />
       {sent && <div className="mt-4"><Notice tone="ok">{t('set.invited')}</Notice></div>}
+      {link && <div className="glass mt-4 grid justify-items-start gap-3 rounded-3xl p-5"><p>{t('set.inviteLink')}</p><p className="break-all font-semibold"><Ltr>{link}</Ltr></p><Button look="quiet" onClick={async () => { await navigator.clipboard.writeText(link); setCopied(true); }}>{t(copied ? 'overview.copied' : 'overview.copy')}</Button></div>}
       <Button className="mt-5" onClick={() => setInviting(true)}>{t('set.invite')}</Button>
       {inviting && <Dialog title={t('set.invite')} onClose={() => { setInviting(false); invite.clear(); }}><form onSubmit={(e) => invite.run(values(e))} className="grid gap-4 sm:grid-cols-2">
         <Input label={t('auth.email')} name="email" type="email" />
