@@ -125,10 +125,10 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 
 /** One person. The whole row opens details; the button does the next thing. */
 function Row({ lead, name, note, children, action, onOpen }: { lead: ReactNode; name: string; note?: ReactNode; children: ReactNode; action?: ReactNode; onOpen?: () => void }) {
-  const body = <><span className="shrink-0">{lead}</span><span className="min-w-0 flex-1"><bdi className="block truncate text-lg font-medium leading-snug">{name}</bdi><span className="block text-soft">{children}</span>{note && <span className="block">{note}</span>}</span></>;
+  const body = <><span className="shrink-0">{lead}</span><span className="min-w-0 flex-1"><bdi className="block text-lg font-medium leading-snug [overflow-wrap:anywhere]">{name}</bdi><span className="block text-soft">{children}</span>{note && <span className="block">{note}</span>}</span></>;
   return (
-    <li className="flex items-center gap-2 pe-4">
-      {onOpen ? <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 py-3 ps-4 text-start hover:bg-white/60">{body}</button> : <div className="flex min-w-0 flex-1 items-center gap-3 py-3 ps-4">{body}</div>}
+    <li className="flex items-center gap-2 pe-3 sm:pe-4 max-sm:[&>button:last-child:not(:first-child)]:px-4">
+      {onOpen ? <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 py-3 ps-3 text-start sm:ps-4 hover:bg-white/60">{body}</button> : <div className="flex min-w-0 flex-1 items-center gap-3 py-3 ps-4">{body}</div>}
       {action}
     </li>
   );

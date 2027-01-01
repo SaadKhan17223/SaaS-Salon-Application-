@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { createPortal } from 'react-dom';
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ComponentProps, type FormEvent, type ReactNode } from 'react';
 import type { AppointmentStatus } from '@salon/contracts';
 import { ApiError } from '@/lib/api';
@@ -12,7 +13,7 @@ const base = 'inline-flex min-h-11 items-center justify-center gap-2 whitespace-
 const looks = {
   primary: 'bg-brand text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.28),0_10px_22px_-10px_rgb(var(--shade)/0.75)] hover:bg-brand-deep',
   gold: 'bg-marigold text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.55),0_12px_24px_-12px_rgb(var(--shade)/0.7)] hover:bg-marigold-deep',
-  quiet: 'border border-white bg-white/65 shadow-[inset_0_0_0_1px_rgb(var(--line)/0.12),0_6px_16px_-10px_rgb(var(--shade)/0.5)] hover:bg-white',
+  quiet: 'border border-white bg-white/65 text-ink shadow-[inset_0_0_0_1px_rgb(var(--line)/0.12),0_6px_16px_-10px_rgb(var(--shade)/0.5)] hover:bg-white',
   plain: 'text-brand underline-offset-4 hover:underline px-1',
   danger: 'border border-brick/45 bg-white/65 text-brick hover:bg-brick-tint',
 };
@@ -160,6 +161,7 @@ export const values = (e: FormEvent<HTMLFormElement>) => {
 };
 export const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
 
+/** Drawn directly in the page body, so it never picks up the colours of the place it was opened from. */
 export function Dialog({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   const { t } = useI18n();
@@ -168,13 +170,13 @@ export function Dialog({ title, onClose, children, wide }: { title: string; onCl
     if (!d.open) d.showModal();
     return () => d.close();
   }, []);
-  return (
+  return createPortal(
     <dialog
       ref={ref}
       aria-label={title}
       onCancel={(e) => { e.preventDefault(); onClose(); }}
       onClick={(e) => e.target === e.currentTarget && onClose()}
-      className={cx('m-auto max-h-[92dvh] w-[calc(100%-1.5rem)] overflow-y-auto glass rounded-[1.75rem] !bg-[linear-gradient(160deg,rgb(255_255_255/0.95),rgb(var(--panel)/0.94))] p-0', wide ? 'max-w-3xl' : 'max-w-xl')}
+      className={cx('m-auto max-h-[92dvh] text-ink w-[calc(100%-1.5rem)] overflow-y-auto glass rounded-[1.75rem] !bg-[linear-gradient(160deg,rgb(255_255_255/0.95),rgb(var(--panel)/0.94))] p-0', wide ? 'max-w-3xl' : 'max-w-xl')}
     >
       <div className="p-5 sm:p-7">
         <div className="mb-5 flex items-start justify-between gap-4">
@@ -183,7 +185,8 @@ export function Dialog({ title, onClose, children, wide }: { title: string; onCl
         </div>
         {children}
       </div>
-    </dialog>
+    </dialog>,
+    document.body,
   );
 }
 

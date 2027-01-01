@@ -248,6 +248,53 @@ test('platform admin sets up, prices a plan and extends a trial', async ({ page 
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/admin-salon.png`, fullPage: true });
 });
 
+/** Every word in the open window must stand out from what is behind it. */
+async function readableWindow(page: Page) {
+  const faint = await page.getByRole('dialog').evaluate((dialog) => {
+    const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    const rgba = (c: string) => { pen.clearRect(0, 0, 1, 1); pen.fillStyle = c; pen.fillRect(0, 0, 1, 1); return [...pen.getImageData(0, 0, 1, 1).data] as [number, number, number, number]; };
+    const light = (c: number[]) => { const [r, g, b] = c.slice(0, 3).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)) as [number, number, number]; return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    return [...dialog.querySelectorAll('*')].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()) && (e as HTMLElement).offsetParent).flatMap((e) => {
+      let back = [255, 255, 255];
+      for (let p: Element | null = e; p && p !== dialog; p = p.parentElement) { const c = rgba(getComputedStyle(p).backgroundColor); if (c[3] > 128) { back = c; break; } }
+      const [a, b] = [light(rgba(getComputedStyle(e).color)), light(back)].sort((x, y) => y - x) as [number, number];
+      const ratio = (a + 0.05) / (b + 0.05);
+      return ratio < 4.5 ? [`${e.textContent!.trim().slice(0, 30)}: ${ratio.toFixed(1)}`] : [];
+    });
+  });
+  expect(faint).toEqual([]);
+}
+
+test('every window can be read, wherever it was opened from', async ({ page }) => {
+  await page.goto('/demo');
+  await page.getByRole('button', { name: /Salon owner/ }).click();
+  await page.waitForURL(/\/app\/[0-9a-f-]{36}$/);
+  const root = page.url();
+  const check = async (open: () => Promise<void>, shot?: string) => {
+    await open();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.waitForTimeout(400);
+    await readableWindow(page);
+    if (shot && process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${shot}.png` });
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  };
+  const press = (name: string | RegExp) => () => page.getByRole('button', { name }).filter({ visible: true }).first().click();
+  for (const width of [360, 1280]) {
+    await page.setViewportSize({ width, height: 780 });
+    await page.goto(root);
+    if (width === 360) await check(press('Your account'), 'win-account');
+    await check(press(/^Notifications/), `win-notices-${width}`);
+    await check(press('New visit'));
+    await check(press('Finish'));
+    await check(press(/^.?.?.?Rabia Saleem|Rabia Saleem/));
+    for (const [path, name] of [['/customers', 'Add customer'], ['/services', 'Add service'], ['/staff', 'Add staff member'], ['/settings/team', /Invite/], ['/commission', 'Add rule'], ['/commission', 'Add a correction']] as const) {
+      await page.goto(root + path);
+      await check(press(name));
+    }
+  }
+});
+
 test('the demo opens as each person, with only their own places', async ({ page }) => {
   for (const [who, places] of [['Salon owner', 5], ['Receptionist', 4], ['Staff member', 3], ['Barber shop owner', 5]] as const) {
     await page.goto('/demo');
