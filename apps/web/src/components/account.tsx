@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import type { Me } from '@/lib/types';
-import { Button, Focused, Input, LinkButton, Loading, Notice, Problem, str, useAction, values } from './ui';
+import { Avatar, Button, Chevron, Focused, Input, LinkButton, Loading, Notice, Problem, str, useAction, values } from './ui';
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: () => api<Me>('/auth/me') });
 
@@ -24,6 +24,26 @@ export function DemoButton({ onSign }: { onSign?: boolean }) {
   const a = useAction(async () => { await api('/demo/session', { body: {} }); router.push('/app'); });
   if (process.env.NEXT_PUBLIC_DEMO_MODE !== '1') return null;
   return <div className="grid gap-2"><Button look={onSign ? 'plain' : 'quiet'} busy={a.busy} onClick={() => a.run()} className={onSign ? 'min-h-14 !rounded-full border border-white/45 !px-7 text-lg !text-white hover:bg-white/12 hover:!no-underline' : 'justify-self-start'}>{t('demo.open')}</Button>{!onSign && <p className="text-soft">{t('demo.body')}</p>}<Problem error={a.error} /></div>;
+}
+
+/** Only on preview sites: see the demo salon through each person's eyes. */
+export function DemoPeople() {
+  const { t } = useI18n();
+  // A full page load, so nothing from the previous person stays on screen.
+  const a = useAction(async (as: string) => { await api('/demo/session', { body: { as } }); location.href = '/app'; });
+  if (process.env.NEXT_PUBLIC_DEMO_MODE !== '1') return <Notice>{t('error.NOT_FOUND')}</Notice>;
+  const row = 'flex min-h-16 w-full items-center gap-3.5 px-4 py-3 text-start hover:bg-white';
+  const body = (k: 'owner' | 'reception' | 'staff' | 'barber' | 'customer') => <><Avatar name={t(`demo.${k}`)} /><span className="min-w-0 flex-1"><span className="block text-lg font-semibold leading-snug">{t(`demo.${k}`)}</span><span className="block text-soft">{t(`demo.${k}.body`)}</span></span><span className="text-brand"><Chevron /></span></>;
+  return (
+    <div className="grid gap-4">
+      <ul className="pane divide-y divide-rule">
+        {(['owner', 'reception', 'staff', 'barber'] as const).map((k) => <li key={k}><button type="button" disabled={a.busy} onClick={() => a.run(k)} className={row}>{body(k)}</button></li>)}
+        <li><Link href="/b/demo-lahore" className={row}>{body('customer')}</Link></li>
+      </ul>
+      <Problem error={a.error} />
+      <p className="text-soft">{t('demo.body')}</p>
+    </div>
+  );
 }
 
 export function LoginForm() {

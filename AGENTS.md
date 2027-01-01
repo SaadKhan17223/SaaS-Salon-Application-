@@ -35,6 +35,7 @@ Read `docs/SPEC.md` for requirements and `docs/STATUS.md` for what exists. Do no
 - `commission_entries` is append-only. Correct it with an `ADJUSTMENT` row and a reason.
 
 ## Deployment
+- `/demo` (only with `DEMO_MODE=1`) opens the demo salons as owner, receptionist, staff or barber shop owner.
 - `BILLING_SANDBOX=1` lets anyone mark a plan as paid. Preview only.
 - `vercel.json` runs the web app and API as two services in one project. `MIGRATE_ON_DEPLOY=1` and `DEMO_MODE=1` are for the preview, never for real customers.
 

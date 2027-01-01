@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import request from 'supertest';
 import { commissionAmount, commissionToReverse, findCommissionRule } from '@salon/contracts';
 import { estimateQueue, type Part, type Person } from '../src/scheduling/availability';
 import { Harness } from './harness';
@@ -233,6 +234,14 @@ describe('demo', () => {
     try {
       const { body } = await h.call('post', '/demo/session', {}).expect(200);
       await h.call('post', '/demo/session', {}).expect(200);
+      const roleOf = async (as: string) => {
+        const r = await request(h.app.getHttpServer()).post('/api/v1/demo/session').set('x-client', 'mobile').send({ as }).expect(200);
+        return (await h.call('get', '/auth/me', undefined, { token: r.body.token }).expect(200)).body;
+      };
+      const seen = [];
+      for (const as of ['owner', 'reception', 'staff', 'barber']) seen.push((await roleOf(as)).user.email);
+      expect(seen).toEqual(['owner@lahore.example', 'desk@lahore.example', 'staff@lahore.example', 'owner@london.example']);
+      await h.call('post', '/demo/session', { as: 'admin' }).expect(400);
       const me = await h.call('get', '/auth/me', undefined, { token: body.token }).expect(200);
       const id = me.body.workspaces[0].id;
       expect((await h.call('get', `/w/${id}/queue`, undefined, { token: body.token }).expect(200)).body).toHaveLength(2);

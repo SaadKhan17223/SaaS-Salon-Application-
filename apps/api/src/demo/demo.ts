@@ -142,6 +142,23 @@ async function fillDays(db: Tx, d: Demo) {
   }
 }
 
+export const DEMO_USERS = { owner: 'owner@lahore.example', reception: 'desk@lahore.example', staff: 'staff@lahore.example', barber: 'owner@london.example' } as const;
+
+/** A receptionist and a staff member for the Lahore salon. Repairs them if a visitor removed their access. */
+async function addTeam(tx: Tx, passwordHash: string) {
+  const { id: businessId } = await tx.business.findUniqueOrThrow({ where: { slug: 'demo-lahore' }, select: { id: true } });
+  const member = async (email: string, name: string, role: 'RECEPTIONIST' | 'STAFF') => {
+    const user = await tx.user.upsert({ where: { email }, create: { email, name, passwordHash, emailVerifiedAt: new Date(), locale: 'en' }, update: {} });
+    return tx.membership.upsert({ where: { businessId_userId: { businessId, userId: user.id } }, create: { businessId, userId: user.id, role }, update: { role, active: true } });
+  };
+  await member(DEMO_USERS.reception, 'Ayesha Noor', 'RECEPTIONIST');
+  const staff = await member(DEMO_USERS.staff, 'Hina Aslam', 'STAFF');
+  if (await tx.staffProfile.findFirst({ where: { businessId, membershipId: staff.id, active: true } })) return;
+  await tx.staffProfile.updateMany({ where: { businessId, membershipId: staff.id }, data: { membershipId: null } });
+  const free = await tx.staffProfile.findFirst({ where: { businessId, membershipId: null, active: true }, orderBy: { createdAt: 'asc' } });
+  if (free) await tx.staffProfile.update({ where: { id: free.id }, data: { membershipId: staff.id } });
+}
+
 /** Creates the demo salons if missing, and gives them bookings for today. Safe to repeat. */
 export async function prepareDemo(tx: Tx, passwordHash: string): Promise<{ slug: string; email: string }[]> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('demo', 0))`;
@@ -149,6 +166,7 @@ export async function prepareDemo(tx: Tx, passwordHash: string): Promise<{ slug:
     if (!(await tx.business.findUnique({ where: { slug: d.slug } }))) await create(tx, d, passwordHash);
     await fillDays(tx, d);
   }
+  await addTeam(tx, passwordHash);
   if (!(await tx.plan.count())) {
     // Placeholder prices, so the subscription screens can be tried. Real plans are set by an administrator.
     for (const [i, [name, nameUr, maxStaff, maxBookingsMonth, pkr, gbp]] of ([['Sample small', 'نمونہ: چھوٹا', 5, 300, 250000, 1500], ['Sample large', 'نمونہ: بڑا', null, null, 600000, 3500]] as const).entries()) {

@@ -248,6 +248,16 @@ test('platform admin sets up, prices a plan and extends a trial', async ({ page 
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/admin-salon.png`, fullPage: true });
 });
 
+test('the demo opens as each person, with only their own places', async ({ page }) => {
+  for (const [who, places] of [['Salon owner', 5], ['Receptionist', 4], ['Staff member', 3], ['Barber shop owner', 5]] as const) {
+    await page.goto('/demo');
+    await page.getByRole('button', { name: new RegExp(`^.?${who}|${who}`) }).first().click();
+    await page.waitForURL(/\/app\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+    await expect(page.getByRole('navigation').filter({ visible: true }).getByRole('link')).toHaveCount(places);
+  }
+});
+
 for (const [lang, dir] of [['en', 'ltr'], ['ur', 'rtl']] as const) {
   for (const width of [360, 1280]) {
     test(`every screen fits at ${width}px in ${lang}`, async ({ page, context }) => {
@@ -255,7 +265,7 @@ for (const [lang, dir] of [['en', 'ltr'], ['ur', 'rtl']] as const) {
       await context.addCookies([{ name: 'lang', value: lang, url: test.info().project.use.baseURL! }]);
       const problems: string[] = [];
       page.on('pageerror', (e) => problems.push(e.message));
-      for (const path of ['/', '/signup', '/login', '/forgot', '/b/demo-lahore', '/admin']) {
+      for (const path of ['/', '/signup', '/login', '/forgot', '/b/demo-lahore', '/demo', '/admin']) {
         await page.goto(path, { waitUntil: 'networkidle' });
         await expect(page.locator('html')).toHaveAttribute('dir', dir);
         await noSidewaysScroll(page);
